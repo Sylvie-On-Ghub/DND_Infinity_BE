@@ -33,6 +33,8 @@ const (
 	// A modifier with this target and Kind ModSet means "Jack of All Trades": untrained skills get
 	// half proficiency. Initiative isn't a skill, so it doesn't. Data-driven, so any feature can grant it.
 	TargetJackOfAllTrades = "jack_of_all_trades"
+	// ModSet: every trained tool counts as expert (the artificer's Tool Expertise). Adds no tools.
+	TargetToolExpertise = "tool_expertise"
 
 	WarnRolledHPMismatch WarningCode = "rolled_hp_mismatch" // RolledHP entries != class level
 	WarnWrongKind        WarningCode = "wrong_kind"         // background_id / race_id names a feature that isn't tagged as one
@@ -966,7 +968,7 @@ var fixedTargets = map[string]bool{
 	TargetAC: true, TargetInitiative: true, TargetMaxHP: true, TargetProficiencyBonus: true,
 	TargetSpellSaveDC: true, TargetSpellAttack: true, TargetAttackAll: true, TargetAttackMelee: true,
 	TargetAttackRanged: true, TargetCheckAll: true, TargetSaveAll: true, TargetDeathSave: true,
-	TargetCarryCapacity: true, TargetJackOfAllTrades: true, TargetAttunementMax: true,
+	TargetCarryCapacity: true, TargetJackOfAllTrades: true, TargetToolExpertise: true, TargetAttunementMax: true,
 	TargetDamageAll: true, TargetDamageMelee: true, TargetDamageRanged: true, TargetDamageSpell: true,
 	TargetShortRestExhaustion: true,
 	TargetShapeMaxCR:          true, TargetShapeTempHP: true, TargetShapeCastSpells: true,
@@ -1264,6 +1266,7 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 	pb := k.apply(TargetProficiencyBonus, 2+(lvlForPB-1)/4)
 
 	jack := k.flag(ModSet, TargetJackOfAllTrades)
+	toolExpert := k.flag(ModSet, TargetToolExpertise)
 
 	// Abilities, saves. While shaped, Str, Dex and Con are the beast's scores exactly; ownMod keeps the
 	// character's own modifiers for HP, resources and spellcasting.
@@ -1337,6 +1340,9 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 	}
 	tools := map[string]ToolView{}
 	for id, l := range toolLevels {
+		if l == ProfTrained && toolExpert {
+			l = ProfExpert
+		}
 		if rank(l) > 0 {
 			tools[id] = ToolView{Level: l, ProfBonus: profPart(l, pb)}
 		}

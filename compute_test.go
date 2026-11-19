@@ -245,6 +245,25 @@ func TestJackOfAllTrades(t *testing.T) {
 	}
 }
 
+// Tool Expertise doubles proficiency for trained tools only; it never adds a tool.
+func TestToolExpertise(t *testing.T) {
+	c := newChar(5, nil) // PB 3
+	c.Tools = map[string]ProficiencyLevel{"thieves_tools": ProfTrained}
+	sh := mustCompute(t, c, fakeLib{}, Ruleset{})
+	if got := sh.Tools["thieves_tools"]; got.Level != ProfTrained || got.ProfBonus != 3 {
+		t.Errorf("without expertise thieves' tools = %+v, want trained +3", got)
+	}
+
+	c.Modifiers = []Modifier{{Target: TargetToolExpertise, Kind: ModSet, Value: 1, SourceID: "tool_expertise"}}
+	sh = mustCompute(t, c, fakeLib{}, Ruleset{})
+	if got := sh.Tools["thieves_tools"]; got.Level != ProfExpert || got.ProfBonus != 6 {
+		t.Errorf("thieves' tools = %+v, want expert +6", got)
+	}
+	if _, ok := sh.Tools["tinkers_tools"]; ok {
+		t.Errorf("untrained tinker's tools appeared: %+v", sh.Tools)
+	}
+}
+
 func TestHPMax(t *testing.T) {
 	c := newChar(3, map[Ability]int{Con: 14}) // +2 per level
 	c.Classes = []ClassLevel{{ClassID: "test", Level: 3, RolledHP: []int{10, 6, 7}}}
