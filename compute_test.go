@@ -1261,3 +1261,31 @@ func TestShortRestExhaustionModifier(t *testing.T) {
 		t.Errorf("without the modifier a short rest keeps exhaustion: %d", plain.Exhaustion)
 	}
 }
+
+// MaxMul scales a resource by a multiple of the modifier ("twice your Intelligence modifier").
+func TestResourceMaxMul(t *testing.T) {
+	maxFor := func(intScore, mul int) int {
+		t.Helper()
+		lib := fakeLib{features: map[string]Feature{
+			"stored": {ID: "stored", Name: "Stored", Resource: &Resource{Name: "Stored", Max: 2, MaxAbility: Int, MaxMul: mul, Recharge: RechargeLongRest}},
+		}}
+		c := newChar(11, map[Ability]int{Int: intScore})
+		c.FeatureIDs = []string{"stored"}
+		for _, r := range mustCompute(t, c, lib, Ruleset{}).Resources {
+			if r.FeatureID == "stored" {
+				return r.Max
+			}
+		}
+		t.Fatal("no stored resource")
+		return 0
+	}
+	if got := maxFor(16, 2); got != 6 {
+		t.Errorf("Int 16 x2 = %d, want 6", got)
+	}
+	if got := maxFor(8, 2); got != 2 {
+		t.Errorf("Int 8 x2 = %d, want the minimum 2", got)
+	}
+	if got := maxFor(16, 0); got != 3 {
+		t.Errorf("Int 16 with no multiplier = %d, want 3", got)
+	}
+}

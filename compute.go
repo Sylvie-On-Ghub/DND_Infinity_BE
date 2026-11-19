@@ -1400,8 +1400,14 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 	resources := []ResourceView{}
 	for _, re := range g.resources {
 		used := c.ResourceUsed[re.featureID]
-		if re.res.MaxAbility != "" && ownMod[re.res.MaxAbility]+re.res.MaxBonus > re.res.Max {
-			re.res.Max = ownMod[re.res.MaxAbility] + re.res.MaxBonus
+		if re.res.MaxAbility != "" {
+			mul := re.res.MaxMul
+			if mul == 0 {
+				mul = 1
+			}
+			if n := mul*ownMod[re.res.MaxAbility] + re.res.MaxBonus; n > re.res.Max {
+				re.res.Max = n
+			}
 		}
 		remaining := re.res.Max - used
 		if remaining < 0 {
