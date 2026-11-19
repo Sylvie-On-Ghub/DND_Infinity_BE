@@ -916,6 +916,11 @@ func resolveFormulaValues(c Character, g *gathered, mods []Modifier) []Modifier 
 	}
 	level = max(level, 1)
 	ctx := formulaCtx{modOf: modOf, pb: 2 + (level-1)/4, level: level, classLevels: g.classLevels}
+	for _, inv := range c.Inventory {
+		if inv.Attuned {
+			ctx.attunedItems++
+		}
+	}
 	out := make([]Modifier, len(mods))
 	for i, m := range mods {
 		if m.ValueFormula != nil {
@@ -1653,6 +1658,8 @@ type formulaCtx struct {
 	pb, level   int
 	classLevels map[string]int
 	owner       *ownerCtx
+	// attunedItems counts inventory entries marked attuned, as the attunement view does.
+	attunedItems int
 }
 
 // ownerCtx is the owner's finished sheet, as read by a pet's owner.* terms.
@@ -1710,6 +1717,8 @@ func termValue(src string, ctx formulaCtx) (int, bool) {
 		return ctx.pb, true
 	case src == "level":
 		return ctx.level, true
+	case src == "attuned_items":
+		return ctx.attunedItems, true
 	case strings.HasPrefix(src, "class_level."):
 		return ctx.classLevels[strings.TrimPrefix(src, "class_level.")], true
 	case strings.HasPrefix(src, "mod.") && isAbility(strings.TrimPrefix(src, "mod.")):

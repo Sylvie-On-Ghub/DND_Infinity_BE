@@ -801,6 +801,7 @@ func TestLoaderShapeValidation(t *testing.T) {
 			"features/lvl.json": `{"id":"lvl","name":"Lvl","origin":"feat","modifiers":[{"target":"shape.temp_hp","kind":"set","value_formula":{"base":0,"terms":[{"source":"class_level.druid","mul":3}]},"form":"wild_shape"}],
 				"choices":[{"id":"c","prompt":"p","kind":"pick","count":1,"filter":{"type":"creature","tag":"wild_shape"}}]}`,
 			"features/ac.json": `{"id":"ac","name":"AC","origin":"feat","ac_formulas":[{"id":"x","name":"X","form":"wild_shape","formula":{"base":10}}]}`,
+			"features/soul.json": `{"id":"soul","name":"Soul","origin":"feat","modifiers":[{"target":"save.all","kind":"add","value_formula":{"base":0,"terms":[{"source":"attuned_items"}]}}]}`,
 		})))
 		for _, is := range lib.Issues() {
 			t.Error(is)
@@ -819,6 +820,7 @@ func TestLoaderShapeValidation(t *testing.T) {
 		{"bad max_cr", map[string]string{"features/ws.json": feat(`{"creature_tag":"wild_shape","class_id":"druid","limits":[{"min_level":2,"known":4,"max_cr":"big"}]}`)}, "max_cr"},
 		{"no creature has tag", map[string]string{"features/ws.json": feat(`{"creature_tag":"moon","class_id":"druid","limits":[{"min_level":2,"known":4,"max_cr":"1/4"}]}`)}, "creature_tag"},
 		{"bad value_formula", map[string]string{"features/m.json": `{"id":"m","name":"M","origin":"feat","modifiers":[{"target":"shape.temp_hp","kind":"set","value_formula":{"base":0,"terms":[{"source":"bogus"}]}}]}`}, "bogus"},
+		{"attuned_items outside a modifier", map[string]string{"features/ac.json": `{"id":"ac","name":"AC","origin":"feat","ac_formulas":[{"id":"x","name":"X","formula":{"base":10,"terms":[{"source":"attuned_items"}]}}]}`}, "attuned_items"},
 		{"bad ac form", map[string]string{"features/ac.json": `{"id":"ac","name":"AC","origin":"feat","ac_formulas":[{"id":"x","name":"X","form":"nope","formula":{"base":10}}]}`}, "nope"},
 	}
 	for _, tc := range cases {

@@ -579,3 +579,24 @@ func TestItemListSummaryHasDetails(t *testing.T) {
 	}
 	t.Errorf("backpack missing from the item list: %+v", items)
 }
+
+// attuned_items counts the entries the attunement view counts; an unattuned item adds nothing.
+func TestAttunedItemsFormula(t *testing.T) {
+	c := strChar(10,
+		InventoryItem{ItemID: "ring", Quantity: 1, Attuned: true},
+		InventoryItem{ItemID: "ring", Quantity: 1, Attuned: true},
+		InventoryItem{ItemID: "ring", Quantity: 1},
+	)
+	before := mustCompute(t, c, gearLib(), Ruleset{})
+	c.Modifiers = []Modifier{{Target: TargetSaveAll, Kind: ModAdd, SourceID: "soul",
+		ValueFormula: &Formula{Terms: []Term{{Source: "attuned_items"}}}}}
+	after := mustCompute(t, c, gearLib(), Ruleset{})
+	if hasWarning(after, WarnUnknownTerm) {
+		t.Errorf("attuned_items reported as unknown: %+v", after.Warnings)
+	}
+	for _, a := range allAbilities {
+		if got, want := after.Abilities[a].SaveBonus, before.Abilities[a].SaveBonus+2; got != want {
+			t.Errorf("%s save = %d, want %d", a, got, want)
+		}
+	}
+}

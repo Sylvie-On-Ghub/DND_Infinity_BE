@@ -577,7 +577,7 @@ func (v *validator) modifiers(kind, id, where string, mods []Modifier) {
 			}
 		}
 		if m.ValueFormula != nil {
-			v.formula(kind, id, at+" value_formula", *m.ValueFormula)
+			v.formula(kind, id, at+" value_formula", *m.ValueFormula, "attuned_items")
 		}
 		if !validTarget(m.Target, v.skills) {
 			v.err(kind, id, "%s: unknown target %q", at, m.Target)
@@ -811,9 +811,11 @@ func (v *validator) petGrant(kind, id string, g *PetGrant) {
 	}
 }
 
-func (v *validator) formula(kind, id, where string, f Formula) {
+// formula checks a formula's terms; extra names sources allowed only here (attuned_items is
+// filled in for modifier value formulas alone).
+func (v *validator) formula(kind, id, where string, f Formula, extra ...string) {
 	for i, t := range f.Terms {
-		if !v.termSource(t.Source) {
+		if !v.termSource(t.Source) && !slices.Contains(extra, t.Source) {
 			v.err(kind, id, "%s term %d: unknown source %q (mod.<ability>, pb, level, class_level.<class id>)", where, i+1, t.Source)
 		}
 		if t.Div < 0 {
