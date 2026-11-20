@@ -388,3 +388,110 @@ func TestInfusionStack(t *testing.T) {
 		t.Errorf("5 infused longswords exceed the limit of 4: %+v", sh.Warnings)
 	}
 }
+
+var armorModFiles = map[string]string{
+	"features/armor_mods.json": `[
+		{"id":"armor_mods","name":"Armor Modifications","origin":"class","modifiers":[{"target":"armor_modifications","kind":"set","value":1}]},
+		{"id":"model","name":"Model","origin":"class","actions":[{"name":"Thunder Gauntlets","type":"action","is_attack":true,"armor_weapon":true,
+			"attack":{"ability":"int","damage_dice":"1d8","damage_type":"thunder","range_normal":5}}]},
+		{"id":"inf_boots","name":"Infusion: Boots of the Winding Path","origin":"class",
+			"infusion":{"id":"boots_of_the_winding_path","items":[{"tag":"boots"}],"requires_attunement":true,
+				"actions":[{"name":"Winding Path","type":"bonus_action","description":"Teleport."}]}},
+		{"id":"inf_helm","name":"Infusion: Helm of Awareness","origin":"class",
+			"infusion":{"id":"helm_of_awareness","items":[{"tag":"helmet"}],"requires_attunement":true,
+				"modifiers":[{"target":"initiative","kind":"advantage"}]}}]`,
+	"items/parts.json": `[
+		{"id":"boots","name":"Boots","kind":"other","tags":["boots"]},
+		{"id":"helmet","name":"Helmet","kind":"other","tags":["helmet"]}]`,
+}
+
+// armourer is an art character with the model weapon, both part infusions and (optionally) Armor Modifications.
+func armourer(level int, mods bool, inv ...InventoryItem) Character {
+	c := infChar(level, inv...)
+	c.FeatureIDs = []string{"model", "inf_boots", "inf_helm"}
+	if mods {
+		c.FeatureIDs = append(c.FeatureIDs, "armor_mods")
+	}
+	return c
+}
+
+func attuned(it InventoryItem) InventoryItem {
+	it.Attuned = true
+	return it
+}
+
+func TestArmorModsWeaponSlot(t *testing.T) {
+	lib := infusionLib(t, armorModFiles)
+	plain := mustCompute(t, armourer(10, true, worn("scale_mail")), lib, Ruleset{})
+	sh := mustCompute(t, armourer(10, true, worn("scale_mail", "infusion:enhanced_weapon")), lib, Ruleset{})
+	if sh.AC != plain.AC {
+		t.Errorf("AC %d, want %d: a weapon infusion on the armour isn't armour", sh.AC, plain.AC)
+	}
+	got, base := taggedAttack(t, sh, "Thunder Gauntlets"), taggedAttack(t, plain, "Thunder Gauntlets")
+	if got.ToHit != base.ToHit+2 || got.DamageBonus != base.DamageBonus+2 {
+		t.Errorf("gauntlets %+v, want +2 over %+v", got, base)
+	}
+	if hasWarning(sh, WarnInfusionBadItem) {
+		t.Errorf("unexpected bad item: %+v", sh.Warnings)
+	}
+}
+
+func TestArmorModsFourSlots(t *testing.T) {
+	lib := infusionLib(t, armorModFiles)
+	four := []string{"infusion:enhanced_defense", "infusion:boots_of_the_winding_path", "infusion:helm_of_awareness", "infusion:enhanced_weapon"}
+	plain := mustCompute(t, armourer(10, true, worn("scale_mail")), lib, Ruleset{})
+	sh := mustCompute(t, armourer(10, true, attuned(worn("scale_mail", four...))), lib, Ruleset{})
+	for _, code := range infusionCodes {
+		if hasWarning(sh, code) {
+			t.Errorf("unexpected %s: %+v", code, sh.Warnings)
+		}
+	}
+	if sh.AC != plain.AC+2 || !hasInitiativeAdvantage(sh) {
+		t.Errorf("AC %d (want %d), initiative advantage %v", sh.AC, plain.AC+2, hasInitiativeAdvantage(sh))
+	}
+	if sh := mustCompute(t, armourer(10, true, attuned(worn("scale_mail", append(four[1:], "infusion:resistant_armor:fire", "infusion:enhanced_defense")...))), lib, Ruleset{}); !hasWarning(sh, WarnInfusionDuplicate) {
+		t.Errorf("two chest infusions: %+v", sh.Warnings)
+	}
+	if sh := mustCompute(t, armourer(10, true, attuned(worn("scale_mail", append(four, "infusion:enhanced_arcane_focus")...))), lib, Ruleset{}); !hasWarning(sh, WarnInfusionDuplicate) {
+		t.Errorf("five infusions on the armour: %+v", sh.Warnings)
+	}
+}
+
+// At art 9 the limit is 3: three other items plus two on the armour are fine, four others aren't.
+func TestArmorModsLimit(t *testing.T) {
+	lib := infusionLib(t, armorModFiles)
+	others := []InventoryItem{worn("shield", "infusion:enhanced_defense"), worn("longsword", "infusion:enhanced_weapon"), attuned(worn("wand", "infusion:enhanced_arcane_focus"))}
+	armour := attuned(worn("scale_mail", "infusion:boots_of_the_winding_path", "infusion:helm_of_awareness"))
+	if sh := mustCompute(t, armourer(9, true, append(slices.Clone(others), armour)...), lib, Ruleset{}); hasWarning(sh, WarnInfusionOverLimit) {
+		t.Errorf("3 + 2 on the armour at limit 3: %+v", sh.Warnings)
+	}
+	more := append(slices.Clone(others), worn("longsword", "infusion:enhanced_weapon"), attuned(worn("scale_mail", "infusion:helm_of_awareness")))
+	if sh := mustCompute(t, armourer(9, true, more...), lib, Ruleset{}); !hasWarning(sh, WarnInfusionOverLimit) {
+		t.Errorf("4 others at limit 3: %+v", sh.Warnings)
+	}
+}
+
+func TestArmorModsAttunement(t *testing.T) {
+	lib := infusionLib(t, armorModFiles)
+	sh := mustCompute(t, armourer(10, true, attuned(worn("scale_mail", "infusion:boots_of_the_winding_path", "infusion:helm_of_awareness"))), lib, Ruleset{})
+	if sh.Attunement.Attuned != 2 {
+		t.Errorf("attuned = %d, want 2: each infusion on the armour needs its own attunement", sh.Attunement.Attuned)
+	}
+}
+
+func TestArmorModsOff(t *testing.T) {
+	lib := infusionLib(t, armorModFiles)
+	for _, tags := range [][]string{{"infusion:boots_of_the_winding_path"}, {"infusion:enhanced_weapon"}} {
+		if sh := mustCompute(t, armourer(10, false, attuned(worn("scale_mail", tags...))), lib, Ruleset{}); !hasWarning(sh, WarnInfusionBadItem) {
+			t.Errorf("%v on armour without Armor Modifications: %+v", tags, sh.Warnings)
+		}
+	}
+	two := attuned(worn("scale_mail", "infusion:enhanced_defense", "infusion:resistant_armor:fire"))
+	if sh := mustCompute(t, armourer(10, false, two), lib, Ruleset{}); !hasWarning(sh, WarnInfusionDuplicate) {
+		t.Errorf("two infusions without Armor Modifications: %+v", sh.Warnings)
+	}
+}
+
+func hasInitiativeAdvantage(sh Sheet) bool {
+	return slices.ContainsFunc(sh.Notes, func(m Modifier) bool { return m.Target == TargetInitiative && m.Kind == ModAdvantage })
+}

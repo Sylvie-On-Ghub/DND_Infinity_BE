@@ -17,6 +17,35 @@ import (
 // Every infusion tag counts, so armour carrying several infusions counts each one.
 const TargetInfusionsMax = "infusions.max"
 
+// Armor Modifications (Armorer, level 9): with this ModSet flag the worn armour holds one infusion per
+// part (chest, boots, helmet, weapon). A weapon-part infusion's bonus goes to armor_weapon.magic,
+// which the model's weapon attacks add to hit and damage.
+const (
+	TargetArmorModifications = "armor_modifications"
+	TargetArmorWeaponMagic   = "armor_weapon.magic"
+)
+
+// armorSlots are the parts of Armorer armour, in the order a tag is fitted to them.
+var armorSlots = []struct {
+	name string
+	as   func(armour Item) Item
+}{
+	{"chest", func(a Item) Item { return a }},
+	{"boots", func(Item) Item { return Item{ID: "boots", Kind: ItemOther, Tags: []string{"boots"}} }},
+	{"helmet", func(Item) Item { return Item{ID: "helmet", Kind: ItemOther, Tags: []string{"helmet"}} }},
+	{"weapon", func(Item) Item { return Item{ID: "armor_weapon", Kind: ItemWeapon, Weapon: &WeaponStats{Category: "simple"}} }},
+}
+
+// armorSlot is the first part of the armour the infusion fits, or "".
+func armorSlot(d Infusion, armour Item) string {
+	for _, s := range armorSlots {
+		if d.matches(s.as(armour)) {
+			return s.name
+		}
+	}
+	return ""
+}
+
 // Infusion warnings. Like everything else they never reject: the tag stays, and a known infusion still
 // applies to an item it shouldn't be on.
 const (
@@ -57,7 +86,13 @@ type InfusionBonus struct {
 
 // infusionCtx is what the character knows: the infusions it can apply, by Infusion.ID.
 type infusionCtx struct {
-	known map[string]knownInfusion
+	known     map[string]knownInfusion
+	armorMods bool // Armor Modifications: armour holds one infusion per part
+}
+
+// partsArmour says whether the item is armour whose parts are infused separately.
+func (inf infusionCtx) partsArmour(it Item) bool {
+	return inf.armorMods && it.Kind == ItemArmour
 }
 
 type knownInfusion struct {
@@ -127,6 +162,8 @@ func applyInfusions(it Item, tags []infusionTag, inf infusionCtx) Item {
 		src := "infusion:" + d.ID
 		if bonus := d.bonusAt(k.level); bonus != 0 {
 			switch {
+			case inf.partsArmour(it) && armorSlot(d, it) == "weapon":
+				it.Modifiers = append(it.Modifiers, Modifier{Target: TargetArmorWeaponMagic, Kind: ModAdd, Value: bonus, SourceID: src})
 			case it.Weapon != nil:
 				ws := *it.Weapon
 				ws.MagicBonus += bonus
@@ -162,7 +199,7 @@ func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, sele
 	}
 	finder, _ := lib.(interface{ Infusion(id string) (Feature, bool) })
 
-	total := 0
+	total, onArmour, armourSeen := 0, 0, false
 	entriesOf := map[string][]string{} // infusion id -> item ids of the entries carrying it
 	for i, e := range c.Inventory {
 		_, bonus, tags, _ := parseItemTags(e.Tags)
@@ -181,9 +218,17 @@ func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, sele
 		if e.Quantity > 1 {
 			warn(WarnInfusionDuplicate, ref+":stack", fmt.Sprintf("%d × %s share an infusion tag; each infused item is its own entry", e.Quantity, it.Name))
 		}
-		if len(tags) > 1 {
+		parts := inf.partsArmour(it)
+		switch {
+		case parts && len(tags) > len(armorSlots):
+			warn(WarnInfusionDuplicate, ref+":several", fmt.Sprintf("%s carries %d infusions; armour holds at most %d, one per part", it.Name, len(tags), len(armorSlots)))
+		case !parts && len(tags) > 1:
 			warn(WarnInfusionDuplicate, ref+":several", fmt.Sprintf("%s carries %d infusions; an item holds only one", it.Name, len(tags)))
 		}
+		if parts && e.Equipped && !armourSeen {
+			armourSeen, onArmour = true, len(tags) // the worn armour's parts get the +2 allowance
+		}
+		slotUsed := map[string]bool{}
 		for _, tag := range tags {
 			tref := ref + ":" + tag.String()
 			k, ok := inf.known[tag.ID]
@@ -201,6 +246,18 @@ func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, sele
 			case d.ItemChoice != "":
 				if !contains(pickedItems(selections, k.featureID, d.ItemChoice), it.ID) {
 					warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s isn't one of the items you chose for %s", it.Name, k.name))
+				}
+			case parts:
+				switch slot := armorSlot(d, it); {
+				case slot == "":
+					warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s fits no part of %s (chest, boots, helmet or weapon)", k.name, it.Name))
+				case slotUsed[slot]:
+					warn(WarnInfusionDuplicate, tref, fmt.Sprintf("%s already has an infusion on its %s", it.Name, slot))
+				default:
+					slotUsed[slot] = true
+				}
+				if it.Rarity != "" || bonus != 0 {
+					warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s is already magic; infusions go on nonmagical items", it.Name))
 				}
 			case !d.matches(it):
 				warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s can't go on %s", k.name, it.Name))
@@ -235,7 +292,12 @@ func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, sele
 		}
 	}
 
-	if total > limit {
+	// With Armor Modifications the limit rises by 2, but the extra two must be on the worn armour.
+	switch off := total - onArmour; {
+	case inf.armorMods && (off > limit || total > limit+2):
+		warn(WarnInfusionOverLimit, fmt.Sprintf("%d/%d+2", total, limit),
+			fmt.Sprintf("%d infusions are active (%d on your armour) but you can keep %d, plus 2 more on your armour", total, onArmour, limit))
+	case !inf.armorMods && total > limit:
 		warn(WarnInfusionOverLimit, fmt.Sprintf("%d/%d", total, limit),
 			fmt.Sprintf("%d infusions are active but you can keep %d at once", total, limit))
 	}
@@ -278,11 +340,27 @@ func itemPoolLevel(it Item, tag string) (level int, ok bool) {
 
 // withoutAttunement is the context minus the infusions that need attunement: what an unattuned item gets.
 func (inf infusionCtx) withoutAttunement() infusionCtx {
-	out := infusionCtx{known: map[string]knownInfusion{}}
+	out := infusionCtx{known: map[string]knownInfusion{}, armorMods: inf.armorMods}
 	for id, k := range inf.known {
 		if !k.def.RequiresAttunement {
 			out.known[id] = k
 		}
 	}
 	return out
+}
+
+// attunementsFor is how many attunements an attuned entry uses: one, except Armorer armour, where each
+// part infusion that needs attunement needs its own.
+func attunementsFor(it Item, tags []string, inf infusionCtx) int {
+	if !inf.partsArmour(it) {
+		return 1
+	}
+	_, _, infusions, _ := parseItemTags(tags)
+	n := 0
+	for _, t := range infusions {
+		if k, ok := inf.known[t.ID]; ok && k.def.RequiresAttunement {
+			n++
+		}
+	}
+	return max(n, 1)
 }

@@ -131,7 +131,7 @@ func computeInventory(c Character, lib Library, rules Ruleset, k0 *calc, inf inf
 			}
 		}
 		if inv.Attuned {
-			attuned++
+			attuned += attunementsFor(it, inv.Tags, inf)
 		}
 	}
 

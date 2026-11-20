@@ -219,6 +219,9 @@ type Action struct {
 	ResourceID string `json:"resource_id,omitempty"`
 	// ResourceFrom is set in content: the action spends another feature's resource (a subclass's Channel Divinity option).
 	ResourceFrom string `json:"resource_from,omitempty"`
+	// ArmorWeapon marks an Armorer model's weapon: its magic bonus comes from armor_weapon.magic, the
+	// weapon infusion on the armour.
+	ArmorWeapon bool `json:"armor_weapon,omitempty"`
 }
 
 type Resource struct {

@@ -362,6 +362,9 @@ func gather(c Character, lib Library, totalLevel int) *gathered {
 	}
 
 	g.applySkillReplacement(c, lib) // before items, whose skills aren't a reason to replace one
+	g.infusions.armorMods = slices.ContainsFunc(g.mods, func(m Modifier) bool {
+		return m.Target == TargetArmorModifications && m.Kind == ModSet && m.Value > 0 && m.Condition == ""
+	})
 	g.applyInventory(c, lib)
 	for i := range g.views {
 		g.views[i].ResourceID = g.resOf[g.views[i].FeatureID]
@@ -991,7 +994,7 @@ var fixedTargets = map[string]bool{
 	TargetAC: true, TargetInitiative: true, TargetMaxHP: true, TargetProficiencyBonus: true,
 	TargetSpellSaveDC: true, TargetSpellAttack: true, TargetAttackAll: true, TargetAttackMelee: true,
 	TargetAttackRanged: true, TargetCheckAll: true, TargetSaveAll: true, TargetDeathSave: true,
-	TargetCarryCapacity: true, TargetJackOfAllTrades: true, TargetToolExpertise: true, TargetInfusionsMax: true, TargetAttunementMax: true,
+	TargetCarryCapacity: true, TargetJackOfAllTrades: true, TargetToolExpertise: true, TargetInfusionsMax: true, TargetArmorModifications: true, TargetArmorWeaponMagic: true, TargetAttunementMax: true,
 	TargetDamageAll: true, TargetDamageMelee: true, TargetDamageRanged: true, TargetDamageSpell: true,
 	TargetShortRestExhaustion: true,
 	TargetShapeMaxCR:          true, TargetShapeTempHP: true, TargetShapeCastSpells: true,
@@ -2125,7 +2128,11 @@ func featureAttacks(g *gathered, k *calc, modOf map[Ability]int, pb int) []Attac
 	out := []AttackView{}
 	for _, a := range g.actions {
 		if a.IsAttack && a.Attack != nil {
-			out = append(out, buildAttack(attackSpec{name: a.Name, d: *a.Attack, proficient: true}, k, modOf, pb))
+			sp := attackSpec{name: a.Name, d: *a.Attack, proficient: true}
+			if a.ArmorWeapon {
+				sp.magic = k.sum(TargetArmorWeaponMagic) // a weapon infusion on Armorer armour
+			}
+			out = append(out, buildAttack(sp, k, modOf, pb))
 		}
 	}
 	return out
