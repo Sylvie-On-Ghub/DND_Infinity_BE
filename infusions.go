@@ -9,6 +9,7 @@ package character
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -256,4 +257,18 @@ func pickedItems(selections []Selection, featureID, choiceID string) []string {
 		}
 	}
 	return out
+}
+
+// itemPoolLevel reads an item pool tag: an item tagged <tag>_<N> is in the pool from level N.
+func itemPoolLevel(it Item, tag string) (level int, ok bool) {
+	for _, t := range it.Tags {
+		rest, found := strings.CutPrefix(t, tag+"_")
+		if !found {
+			continue
+		}
+		if n, err := strconv.Atoi(rest); err == nil && n > 0 {
+			return n, true
+		}
+	}
+	return 0, false
 }

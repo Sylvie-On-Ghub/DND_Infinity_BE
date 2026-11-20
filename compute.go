@@ -626,6 +626,21 @@ func (g *gathered) applyChoice(f Feature, ch Choice, sel Selection) []string {
 				}
 				next = append(next, g.applyOption(f, opt, 1, f.ID+":"+ch.ID)...)
 
+			case ch.Filter != nil && ch.Filter.Type == "item":
+				it, err := g.lib.Item(id)
+				need, inPool := 0, false
+				if err == nil {
+					need, inPool = itemPoolLevel(it, ch.Filter.Tag)
+				}
+				switch {
+				case !inPool:
+					g.warnings = append(g.warnings, mkWarning(WarnNotInPool, f.ID, ch.ID, "", id,
+						fmt.Sprintf("%q is not an item tagged %s_<level>, so it isn't an option for %q", id, ch.Filter.Tag, ch.Prompt)))
+				case g.classLevels[ch.Filter.ClassID] < need:
+					g.warnings = append(g.warnings, mkWarning(WarnNotInPool, f.ID, ch.ID, "", id,
+						fmt.Sprintf("%q needs level %d in %s for %q", id, need, ch.Filter.ClassID, ch.Prompt)))
+				}
+
 			case ch.Filter != nil && ch.Filter.Type == "creature":
 				if cr, err := g.lib.Creature(id); err != nil || !slices.Contains(cr.Tags, ch.Filter.Tag) {
 					g.warnings = append(g.warnings, mkWarning(WarnNotInPool, f.ID, ch.ID, "", id,

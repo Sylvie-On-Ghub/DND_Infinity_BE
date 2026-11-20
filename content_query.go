@@ -126,3 +126,12 @@ func (l *ContentLibrary) listTagged(tag string) []ContentSummary {
 	}
 	return out
 }
+
+// AllItems returns every loaded item, sorted by id. It is what lets choice options list items.
+func (l *ContentLibrary) AllItems() []Item {
+	out := make([]Item, 0, len(l.items))
+	for _, id := range sortedKeys(l.items) {
+		out = append(out, l.items[id])
+	}
+	return out
+}

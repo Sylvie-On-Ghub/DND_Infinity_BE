@@ -329,11 +329,13 @@ type Option struct {
 // A spell pool ({Type:"spell", SpellList:"warlock", Level:6}) adds each pick to the feature's own
 // spells block, so the picks share its casting ability and resource (Mystic Arcanum).
 type PoolFilter struct {
-	Type      string   `json:"type"` // skill | tool | language | feat | feature_tag | spell | creature
+	Type string `json:"type"` // skill | tool | language | feat | feature_tag | spell | creature | item
+	// Tag: for item pools, items tagged <Tag>_<N> are in the pool from level N in ClassID (Replicate Magic Item).
 	Tag       string   `json:"tag,omitempty"`
 	Allowed   []string `json:"allowed,omitempty"`    // restrict to this subset (e.g. a class skill list)
 	SpellList string   `json:"spell_list,omitempty"` // spell pools: spells on this list
 	Level     int      `json:"level,omitempty"`      // spell pools: spells of this level; 0 = any level
+	ClassID   string   `json:"class_id,omitempty"`   // item pools: the class whose level gates <Tag>_<N>
 }
 
 type Choice struct {

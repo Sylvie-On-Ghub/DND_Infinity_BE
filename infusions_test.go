@@ -261,3 +261,93 @@ func TestInfusionWarningsQuiet(t *testing.T) {
 		}
 	}
 }
+
+var replicateFiles = map[string]string{
+	"features/replicate.json": `[
+		{"id":"inf_rep","name":"Infusion: Replicate Magic Item","origin":"class","tags":["artificer_infusion"],"repeatable":true,
+			"infusion":{"id":"replicate_magic_item","items":[{}],"item_choice":"item"},
+			"choices":[{"id":"item","prompt":"Choose a magic item","kind":"pick","count":1,"filter":{"type":"item","tag":"replicable_art","class_id":"art"}}]},
+		{"id":"pick_a","name":"Pick A","origin":"class","choices":[{"id":"infusions","prompt":"Choose","kind":"pick","count":1,"filter":{"type":"feature_tag","tag":"artificer_infusion"}}]},
+		{"id":"pick_b","name":"Pick B","origin":"class","choices":[{"id":"infusions","prompt":"Choose","kind":"pick","count":1,"filter":{"type":"feature_tag","tag":"artificer_infusion"}}]}]`,
+	"items/replicable.json": `[
+		{"id":"cloak","name":"Cloak","kind":"other","rarity":"uncommon","tags":["replicable_art_10"]},
+		{"id":"bag","name":"Bag","kind":"other","rarity":"uncommon","tags":["replicable_art_2"]}]`,
+}
+
+// repChar is an art character whose two hosts both picked Replicate, with the given item picks.
+func repChar(level int, itemA, itemB string, inv ...InventoryItem) Character {
+	c := infChar(level, inv...)
+	c.FeatureIDs = []string{"pick_a", "pick_b"}
+	c.Selections = []Selection{
+		{FeatureID: "pick_a", ChoiceID: "infusions", Picked: []string{"inf_rep"}},
+		{FeatureID: "pick_b", ChoiceID: "infusions", Picked: []string{"inf_rep"}},
+	}
+	if itemA != "" {
+		c.Selections = append(c.Selections, Selection{FeatureID: "inf_rep@pick_a:infusions", ChoiceID: "item", Picked: []string{itemA}})
+	}
+	if itemB != "" {
+		c.Selections = append(c.Selections, Selection{FeatureID: "inf_rep@pick_b:infusions", ChoiceID: "item", Picked: []string{itemB}})
+	}
+	return c
+}
+
+func optionFor(t *testing.T, opts []EligibleOption, id string) EligibleOption {
+	t.Helper()
+	i := slices.IndexFunc(opts, func(o EligibleOption) bool { return o.OptionID == id })
+	if i < 0 {
+		t.Fatalf("%s not offered: %+v", id, opts)
+	}
+	return opts[i]
+}
+
+func TestItemPoolOptions(t *testing.T) {
+	lib := infusionLib(t, replicateFiles)
+	opts, err := ChoiceOptions(repChar(9, "", ""), lib, Ruleset{}, "inf_rep@pick_a:infusions", "item")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := optionFor(t, opts, "bag"); !o.Eligible {
+		t.Errorf("bag at level 9: %+v", o)
+	}
+	if o := optionFor(t, opts, "cloak"); o.Eligible || !strings.Contains(o.Reason, "level 10") {
+		t.Errorf("cloak at level 9: %+v", o)
+	}
+	if slices.ContainsFunc(opts, func(o EligibleOption) bool { return o.OptionID == "shield" }) {
+		t.Errorf("untagged items aren't in the pool: %+v", opts)
+	}
+}
+
+func TestReplicateInfusion(t *testing.T) {
+	lib := infusionLib(t, replicateFiles)
+	rep := func(id string) InventoryItem { return worn(id, "infusion:replicate_magic_item") }
+	sh := mustCompute(t, repChar(10, "bag", "cloak", rep("cloak"), rep("bag")), lib, Ruleset{})
+	for _, code := range append(infusionCodes, WarnNotInPool) {
+		if hasWarning(sh, code) {
+			t.Errorf("unexpected %s: %+v", code, sh.Warnings)
+		}
+	}
+	if sh := mustCompute(t, repChar(10, "bag", "cloak", rep("cloak"), rep("bag"), rep("bag")), lib, Ruleset{}); !hasWarning(sh, WarnInfusionDuplicate) {
+		t.Errorf("the bag replicated twice: %+v", sh.Warnings)
+	}
+	if sh := mustCompute(t, repChar(10, "bag", "cloak", rep("longsword")), lib, Ruleset{}); !hasWarning(sh, WarnInfusionBadItem) {
+		t.Errorf("a longsword wasn't chosen: %+v", sh.Warnings)
+	}
+}
+
+func TestItemPoolAlreadyChosen(t *testing.T) {
+	lib := infusionLib(t, replicateFiles)
+	opts, err := ChoiceOptions(repChar(10, "bag", ""), lib, Ruleset{}, "inf_rep@pick_b:infusions", "item")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o := optionFor(t, opts, "bag"); o.Eligible || o.Reason != "already chosen" {
+		t.Errorf("bag chosen by the other instance: %+v", o)
+	}
+}
+
+func TestItemPoolNotInPool(t *testing.T) {
+	lib := infusionLib(t, replicateFiles)
+	if sh := mustCompute(t, repChar(10, "longsword", ""), lib, Ruleset{}); !hasWarning(sh, WarnNotInPool) {
+		t.Errorf("a longsword isn't replicable: %+v", sh.Warnings)
+	}
+}

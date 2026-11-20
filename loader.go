@@ -479,7 +479,7 @@ var (
 		RechargeShortRest: true, RechargeLongRest: true, RechargeDawn: true, RechargeNone: true,
 	}
 	itemKinds   = map[ItemKind]bool{ItemArmour: true, ItemShield: true, ItemWeapon: true, ItemOther: true}
-	filterTypes = map[string]bool{"skill": true, "tool": true, "language": true, "feat": true, "feature_tag": true, "spell": true, "creature": true}
+	filterTypes = map[string]bool{"skill": true, "tool": true, "language": true, "feat": true, "feature_tag": true, "spell": true, "creature": true, "item": true}
 	prepModes   = map[string]bool{"": true, PrepKnown: true, PrepPrepared: true, PrepBook: true}
 )
 
@@ -1014,7 +1014,15 @@ func (v *validator) choices(kind, id, where string, chs []Choice) {
 
 		if ch.Filter != nil {
 			if !filterTypes[ch.Filter.Type] {
-				v.err(kind, id, "%s: unknown filter type %q (skill, tool, language, feat, feature_tag, spell, creature)", at, ch.Filter.Type)
+				v.err(kind, id, "%s: unknown filter type %q (skill, tool, language, feat, feature_tag, spell, creature, item)", at, ch.Filter.Type)
+			}
+			if ch.Filter.Type == "item" {
+				if ch.Filter.Tag == "" {
+					v.err(kind, id, "%s: an item filter needs a tag (items tagged <tag>_<level> are in the pool)", at)
+				}
+				if _, ok := v.l.classes[ch.Filter.ClassID]; !ok {
+					v.err(kind, id, "%s: an item filter needs a known class_id, got %q", at, ch.Filter.ClassID)
+				}
 			}
 			if ch.Filter.Type == "feature_tag" && ch.Filter.Tag == "" && len(ch.Filter.Allowed) == 0 {
 				v.err(kind, id, "%s: a feature_tag filter needs a tag or an allowed list", at)

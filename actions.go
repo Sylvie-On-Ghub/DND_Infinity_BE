@@ -1095,6 +1095,32 @@ func ChoiceOptions(c Character, lib Library, rules Ruleset, featureID, choiceID 
 				out = append(out, o)
 			}
 			sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+		case "item":
+			// Items tagged <tag>_<N>, eligible from level N in the filter's class. An item picked by another
+			// instance (a repeatable Replicate Magic Item) is offered but marked.
+			lister, ok := lib.(interface{ AllItems() []Item })
+			if !ok {
+				break
+			}
+			className := f.ClassID
+			if cl, err := lib.Class(f.ClassID); err == nil && cl.Name != "" {
+				className = cl.Name
+			}
+			for _, it := range lister.AllItems() {
+				need, inPool := itemPoolLevel(it, f.Tag)
+				if !inPool {
+					continue
+				}
+				o := EligibleOption{OptionID: it.ID, Name: it.Name, Eligible: true}
+				switch {
+				case held[it.ID]:
+					o.Eligible, o.Reason = false, "already chosen"
+				case sh.ClassLevels[f.ClassID] < need:
+					o.Eligible, o.Reason = false, fmt.Sprintf("%s level %d+", className, need)
+				}
+				out = append(out, o)
+			}
+			sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 		case "creature":
 			info, def := shapeLimitsFor(sh, lib, featureID)
 			for _, cr := range lib.Creatures() {
