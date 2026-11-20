@@ -134,15 +134,24 @@
   - `guardian`:
     - action Thunder Gauntlets: `is_attack`, `armor_weapon`, attack `{ability: int, damage_dice: 1d8, damage_type: thunder, range_normal: 5}`, with the description "On a hit, the target has Disadvantage on attacks against anyone but you until the start of your next turn."
     - bonus action Defensive Field ("gain temporary hit points equal to your artificer level; lost when you doff the armour"), with resource `{name: "Defensive Field", max: 1, max_pb: true, recharge: long_rest}`
-    - A feature has one resource, so Magnetic Pull (level 15) lives on `perfected_armor`, not here.
+    - Magnetic Pull (level 15) is its own feature, `perfected_guardian`, since a feature has one resource.
   - `infiltrator`:
     - action Lightning Launcher: `is_attack`, `armor_weapon`, attack `{ability: int, damage_dice: 1d6, damage_type: lightning, ranged: true, range_normal: 90, range_long: 300}`, with the description "Once on each of your turns when you hit with it, you can deal an extra 1d6 lightning damage."
     - modifiers `speed.walk` add 5 (Powered Steps) and `skill.stealth` advantage (Dampening Field)
   - `extra_attack`: copy `paladin_legacy_extra_attack`.
   - `armor_modifications`: modifier `armor_modifications` set 1. The text explains the four parts and the +2 limit, with the tag example "add up to four infusion tags to the armour: one for the chest, boots, helmet and weapon".
-  - `perfected_armor` carries the text for both models, because a model option can't add a feature that only appears at level 15 (a prerequisite only warns; it doesn't hide anything). It has:
-      - reaction "Magnetic Pull (Guardian)", with resource `{name: "Magnetic Pull", max: 1, max_pb: true, recharge: long_rest}`
-      - a note on `attack.ranged`: "Perfected Armor (Infiltrator): a creature hit by your Lightning Launcher glimmers until the start of your next turn; it has Disadvantage on attacks against you, and the next attack against it has Advantage and deals an extra 1d6 lightning on a hit."
+  - `perfected_armor` (level 15): text, plus choice `model`, pick 1, prompt "Choose your armour model's Perfected Armor". Options:
+    - `guardian`, granting `armorer_legacy_perfected_guardian`
+    - `infiltrator`, granting `armorer_legacy_perfected_infiltrator`
+
+    The player picks it again at 15, so the sheet only shows the upgrade they have.
+  - `perfected_guardian`:
+    - prerequisite `{description: "Guardian model", target: "feature.armorer_legacy_guardian", min: 1}`, so a mismatch with the level 3 pick warns `prereq_unmet`
+    - reaction "Magnetic Pull": pull a Huge or smaller creature that ends its turn within 30 feet up to 25 feet toward you (Strength save against your spell DC), then make a melee attack if it ends within 5 feet
+    - resource `{name: "Magnetic Pull", max: 1, max_pb: true, recharge: long_rest}`
+  - `perfected_infiltrator`:
+    - prerequisite `{description: "Infiltrator model", target: "feature.armorer_legacy_infiltrator", min: 1}`
+    - a note on `attack.ranged`: "Perfected Armor: a creature hit by your Lightning Launcher glimmers until the start of your next turn; it has Disadvantage on attacks against you, and the next attack against it has Advantage and deals an extra 1d6 lightning on a hit."
 
 - [ ] **Step 1: Write the failing tests** in `armorer_test.go`.
   - Helper `armorerAt(level int, model string, sel ...Selection) Character`: `artificerAt(level, "armorer", sel...)` plus the selection `{FeatureID: "armorer_legacy_armor_model", ChoiceID: "model", Picked: [model]}`.
@@ -165,7 +174,11 @@
     - the longsword is +2
     - Thunder Gauntlets is unchanged (no weapon infusion on the armour)
   - `TestArmorerWeaponInfusion`: level 10 guardian, scale mail tagged `infusion:enhanced_weapon`: Thunder Gauntlets to-hit is 2 higher than untagged, and AC is unchanged.
-  - `TestArmorerPerfected`: level 15 has a Magnetic Pull resource of 5 and a reaction action; level 14 has neither.
+  - `TestArmorerPerfected`:
+    - level 15 has a pending `model` choice on `armorer_legacy_perfected_armor`, and level 14 doesn't have the feature
+    - a level 15 guardian who picks `guardian` there has a Magnetic Pull resource of 5 and the reaction, and no Lightning Launcher note
+    - a level 15 infiltrator who picks `infiltrator` has the note and no Magnetic Pull
+    - a guardian who picks `infiltrator` at 15 warns `prereq_unmet`
 - [ ] **Step 2: Run** `go test -run TestArmorer .`. Expected: FAIL (subclass `armorer` unknown).
 - [ ] **Step 3: Write the content.**
 - [ ] **Step 4: Run** `go test ./... && go run ./cmd/contentcheck`. Expected: PASS. Contentcheck shows 0 errors and still 21 warnings.
