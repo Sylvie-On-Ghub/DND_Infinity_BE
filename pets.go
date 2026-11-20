@@ -160,11 +160,28 @@ func petView(p Pet, c Character, sh Sheet, lib Library, skillDefs []SkillDef) Pe
 	v.Immunities = mergeDamageTypes(cr.Immunities, k.damageList("immune."))
 
 	for _, a := range cr.Attacks {
-		v.Attacks = append(v.Attacks, PetAttackView{
+		dice := a.DamageDice
+		if a.LevelSource != "" {
+			level := eval(Formula{Terms: []Term{{Source: a.LevelSource}}})
+			if level < a.MinLevel {
+				continue
+			}
+			for _, t := range a.DiceTiers {
+				if level >= t.MinLevel {
+					dice = t.Dice
+				}
+			}
+		}
+		av := PetAttackView{
 			Name: a.Name, Type: a.Type, Range: attackRange(a), Description: fillOwnerPlaceholders(a.Description, owner),
-			ToHit:  eval(a.ToHit) + k.sum(TargetAttackAll),
-			Damage: damageText(a.DamageDice, eval(a.Damage)+k.sum(TargetDamageAll), a.DamageType),
-		})
+			Damage: damageText(dice, eval(a.Damage)+k.sum(TargetDamageAll), a.DamageType),
+		}
+		if a.Save != "" && a.SaveDC != nil {
+			av.Save, av.SaveDC = a.Save, eval(*a.SaveDC)
+		} else {
+			av.ToHit = eval(a.ToHit) + k.sum(TargetAttackAll)
+		}
+		v.Attacks = append(v.Attacks, av)
 	}
 
 	for _, m := range mods {

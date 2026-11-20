@@ -796,6 +796,26 @@ func (v *validator) creature(c Creature) {
 		}
 		v.creatureFormula(c.ID, at+" to_hit", a.ToHit)
 		v.creatureFormula(c.ID, at+" damage", a.Damage)
+		if a.LevelSource != "" {
+			v.creatureFormula(c.ID, at+" level_source", Formula{Terms: []Term{{Source: a.LevelSource}}})
+		} else if a.MinLevel != 0 || len(a.DiceTiers) > 0 {
+			v.err(k, c.ID, "%s: min_level and dice_tiers need a level_source", at)
+		}
+		for _, t := range a.DiceTiers {
+			if !diceRe.MatchString(t.Dice) {
+				v.err(k, c.ID, "%s: dice_tiers dice %q must look like \"1d8\"", at, t.Dice)
+			}
+		}
+		if a.Save != "" {
+			if !isAbility(string(a.Save)) {
+				v.err(k, c.ID, "%s: save %q is not an ability", at, a.Save)
+			}
+			if a.SaveDC == nil {
+				v.err(k, c.ID, "%s: a save needs a save_dc", at)
+			} else {
+				v.creatureFormula(c.ID, at+" save_dc", *a.SaveDC)
+			}
+		}
 	}
 	v.actions(k, c.ID, "creature", c.Actions)
 	v.modifiers(k, c.ID, "creature", c.Modifiers)

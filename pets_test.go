@@ -386,3 +386,81 @@ func TestPetSourcesIsEmptyNotNull(t *testing.T) {
 		t.Error(`a character with no pet sources should have "pet_sources":[]`)
 	}
 }
+
+// turretLib adds a turret to petLib whose attacks read its owner's "test" level: zap's dice rise
+// at 9, and boom is a Dexterity save that appears at 9.
+func turretLib() fakeLib {
+	lib := petLib()
+	lvl := "owner.class_level.test"
+	lib.creatures["turret"] = Creature{ID: "turret", Name: "Turret", Tags: []string{"primal_companion"},
+		Abilities: map[Ability]int{Str: 10}, AC: Formula{Base: 18}, HP: Formula{Base: 10},
+		Attacks: []CreatureAttack{
+			{Name: "zap", Type: ActionBonusAction, Ranged: true, RangeNormal: 120,
+				ToHit: Formula{Terms: []Term{{Source: "owner.spell_attack"}}}, DamageDice: "1d8", DamageType: "force",
+				LevelSource: lvl, DiceTiers: []DiceTier{{MinLevel: 9, Dice: "2d8"}}},
+			{Name: "boom", Type: ActionAction, Save: Dex, SaveDC: &Formula{Terms: []Term{{Source: "owner.spell_save_dc"}}},
+				DamageDice: "2d8", DamageType: "fire", LevelSource: lvl, MinLevel: 9},
+		}}
+	return lib
+}
+
+func petAttack(p PetView, name string) (PetAttackView, bool) {
+	for _, a := range p.Attacks {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return PetAttackView{}, false
+}
+
+func turretSheet(t *testing.T, level int) (Sheet, PetView) {
+	t.Helper()
+	sh := mustCompute(t, ranger(level, Pet{ID: "t", CreatureID: "turret", SourceID: "companion_feat", Status: PetActive, CurrentHP: 10}), turretLib(), Ruleset{})
+	return sh, petOf(t, sh, "t")
+}
+
+func TestCreatureLevelAttacks(t *testing.T) {
+	_, p := turretSheet(t, 8)
+	if zap, ok := petAttack(p, "zap"); !ok || !strings.HasPrefix(zap.Damage, "1d8") {
+		t.Errorf("level 8 zap = %+v (found %v), want 1d8", zap, ok)
+	}
+	if _, ok := petAttack(p, "boom"); ok {
+		t.Error("boom arrives at level 9")
+	}
+	_, p = turretSheet(t, 9)
+	if zap, ok := petAttack(p, "zap"); !ok || !strings.HasPrefix(zap.Damage, "2d8") {
+		t.Errorf("level 9 zap = %+v (found %v), want 2d8", zap, ok)
+	}
+	if _, ok := petAttack(p, "boom"); !ok {
+		t.Error("boom at level 9")
+	}
+}
+
+func TestCreatureSaveAttack(t *testing.T) {
+	sh, p := turretSheet(t, 9)
+	boom, ok := petAttack(p, "boom")
+	want := findSourceView(sh, "class:test").SaveDC
+	if !ok || boom.Save != Dex || boom.SaveDC != want || want == 0 || boom.ToHit != 0 {
+		t.Errorf("boom = %+v (found %v), want a Dex save against DC %d and no to-hit", boom, ok, want)
+	}
+}
+
+func TestCreatureAttackLoader(t *testing.T) {
+	const head = `{"id":"x","name":"X","abilities":{"str":10},"attacks":[{"name":"Boom","type":"action","damage_type":"fire",`
+	cases := []struct{ name, attack, want string }{
+		{"min level without a source", `"min_level":9}]}`, "level_source"},
+		{"tiers without a source", `"dice_tiers":[{"min_level":9,"dice":"2d8"}]}]}`, "level_source"},
+		{"bad save", `"save":"luck","save_dc":{"base":10}}]}`, "luck"},
+		{"save without a dc", `"save":"dex"}]}`, "save_dc"},
+		{"bad level source", `"level_source":"owner.nope","min_level":9}]}`, "owner.nope"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			lib := mustLoad(t, LoadOptions{}, memPack("p", map[string]string{"creatures/x.json": head + tc.attack}))
+			if !hasIssue(lib, SevError, tc.want) {
+				dumpIssues(t, lib)
+				t.Errorf("want an error mentioning %q", tc.want)
+			}
+		})
+	}
+}

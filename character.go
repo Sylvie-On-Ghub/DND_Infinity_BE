@@ -734,8 +734,10 @@ type CreatureRef struct {
 type PetAttackView struct {
 	Name        string     `json:"name"`
 	Type        ActionType `json:"type"`
-	Range       string     `json:"range"` // "reach 5 ft." or "80/320 ft."
-	ToHit       int        `json:"to_hit"`
+	Range       string     `json:"range"`          // "reach 5 ft." or "80/320 ft."
+	ToHit       int        `json:"to_hit"`         // 0 for a save
+	Save        Ability    `json:"save,omitempty"` // a saving throw instead of an attack roll
+	SaveDC      int        `json:"save_dc,omitempty"`
 	Damage      string     `json:"damage"` // "1d8+5 piercing"
 	Description string     `json:"description,omitempty"`
 }
@@ -849,6 +851,13 @@ type CreatureAttack struct {
 	Damage      Formula    `json:"damage"` // flat part added to the dice
 	DamageType  DamageType `json:"damage_type"`
 	Description string     `json:"description,omitempty"` // riders, save DCs, etc.
+	// LevelSource is a creature term, such as owner.class_level.artificer_legacy, that MinLevel and
+	// DiceTiers read: below MinLevel the attack is left off, and the highest tier reached replaces DamageDice.
+	LevelSource string     `json:"level_source,omitempty"`
+	MinLevel    int        `json:"min_level,omitempty"`
+	DiceTiers   []DiceTier `json:"dice_tiers,omitempty"`
+	Save        Ability    `json:"save,omitempty"` // set: a saving throw against SaveDC, not an attack roll
+	SaveDC      *Formula   `json:"save_dc,omitempty"`
 }
 
 // PetGrant says which creatures a feature or spell lets the character keep.
