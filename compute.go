@@ -2743,7 +2743,15 @@ func computeSpells(c Character, g *gathered, lib Library, rules Ruleset, k *calc
 				ability = wielder
 			}
 		}
-		cs := makeSource(ability, ge.id)
+		var cs castSource
+		switch {
+		case ge.grant.SaveDC > 0:
+			ability, cs = "", castSource{dc: ge.grant.SaveDC, attack: ge.grant.SaveDC - 8}
+		case ge.grant.NoSave:
+			ability, cs = "", castSource{}
+		default:
+			cs = makeSource(ability, ge.id)
+		}
 		src := SpellSourceView{
 			ID: ge.id, Name: ge.name, Kind: kind, Ability: ability,
 			SaveDC: cs.dc, AttackBonus: cs.attack, Prep: "innate",

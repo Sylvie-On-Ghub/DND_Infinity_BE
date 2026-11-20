@@ -69,3 +69,38 @@ func TestLoaderAllowsBlankAbilityOnlyOnItems(t *testing.T) {
 		t.Error("a feature's spells still need an ability")
 	}
 }
+
+// An item can fix its own DC ("save DC 13"), or say its spells need no DC or attack at all; either way
+// the wielder's casting doesn't matter and a non-caster gets no warning.
+func TestItemSpellsWithFixedNumbers(t *testing.T) {
+	lib := wielderLib()
+	lib.items["lenses"] = Item{ID: "lenses", Name: "Lenses", Kind: ItemOther, Spells: &SpellGrant{SpellIDs: []string{"magic_missile"}, SaveDC: 13}}
+	lib.items["stones"] = Item{ID: "stones", Name: "Stones", Kind: ItemOther, Spells: &SpellGrant{SpellIDs: []string{"magic_missile"}, NoSave: true}}
+	for _, classes := range [][]ClassLevel{nil, {cls("wizard", 1)}} {
+		c := newChar(1, map[Ability]int{Int: 18})
+		if classes != nil {
+			c.Classes = classes
+		}
+		c.Inventory = []InventoryItem{{ItemID: "lenses", Quantity: 1, Equipped: true}, {ItemID: "stones", Quantity: 1, Equipped: true}}
+		sh := mustCompute(t, c, lib, Ruleset{})
+		if src, _ := findSource(sh, "item:lenses"); src.SaveDC != 13 || src.AttackBonus != 5 || src.Ability != "" {
+			t.Errorf("%v lenses = DC %d, attack %d, ability %q; want 13, +5, none", classes, src.SaveDC, src.AttackBonus, src.Ability)
+		}
+		if src, _ := findSource(sh, "item:stones"); src.SaveDC != 0 || src.AttackBonus != 0 || src.Ability != "" {
+			t.Errorf("%v stones = DC %d, attack %d, ability %q; want no numbers", classes, src.SaveDC, src.AttackBonus, src.Ability)
+		}
+		if hasWarning(sh, WarnNoCastingAbility) {
+			t.Errorf("%v: fixed items shouldn't warn: %+v", classes, sh.Warnings)
+		}
+	}
+}
+
+func TestLoaderRejectsTwoKindsOfItemNumbers(t *testing.T) {
+	lib, _ := LoadPacks(LoadOptions{}, memPack("p", map[string]string{
+		"spells/s.json": `[{"id":"zap","name":"Zap","level":1}]`,
+		"items/i.json":  `[{"id":"staff","name":"Staff","kind":"other","spells":{"spell_ids":["zap"],"save_dc":13,"no_save":true}}]`,
+	}))
+	if !hasIssue(lib, SevError, "save_dc") {
+		t.Errorf("save_dc with no_save should be an error: %+v", lib.Issues())
+	}
+}

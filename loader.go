@@ -926,7 +926,18 @@ func (v *validator) checkSpellGrant(kind, id, where string, g *SpellGrant, abili
 	if g == nil {
 		return
 	}
-	if !(abilityOptional && g.Ability == "") && !isAbility(string(g.Ability)) {
+	fixed := g.SaveDC != 0 || g.NoSave
+	switch {
+	case g.SaveDC < 0:
+		v.err(kind, id, "%s spells: save_dc can't be negative", where)
+	case g.SaveDC != 0 && g.NoSave:
+		v.err(kind, id, "%s spells: save_dc and no_save can't both be set", where)
+	case fixed && kind != "item":
+		v.err(kind, id, "%s spells: save_dc and no_save are for items", where)
+	case fixed && g.Ability != "":
+		v.err(kind, id, "%s spells: an ability does nothing with save_dc or no_save", where)
+	}
+	if !fixed && !(abilityOptional && g.Ability == "") && !isAbility(string(g.Ability)) {
 		v.err(kind, id, "%s spells: ability %q is not an ability", where, g.Ability)
 	}
 	for _, sid := range g.SpellIDs {

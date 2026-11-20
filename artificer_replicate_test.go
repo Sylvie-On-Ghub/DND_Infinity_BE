@@ -154,3 +154,23 @@ func TestReplicableItemsBought(t *testing.T) {
 		}
 	}
 }
+
+// Items that state a DC use it; the rest need no casting numbers, so a fighter can use them without warnings.
+func TestReplicableSpellItems(t *testing.T) {
+	lib := loadArtificerLib(t)
+	for _, id := range []string{"eyes_of_charming", "helm_of_telepathy", "medallion_of_thoughts"} {
+		sh := wearing(t, lib, id)
+		if i := slices.IndexFunc(sh.Spellcasting, func(s SpellSourceView) bool { return s.ID == "item:"+id }); i < 0 || sh.Spellcasting[i].SaveDC != 13 {
+			t.Errorf("%s: want a DC 13 source, got %+v", id, sh.Spellcasting)
+		}
+	}
+	fighter := artificerAt(6, "")
+	fighter.Classes = []ClassLevel{{ClassID: "fighter", Level: 6}}
+	for _, id := range []string{"eyes_of_charming", "helm_of_telepathy", "medallion_of_thoughts", "sending_stones",
+		"wand_of_magic_detection", "hat_of_disguise", "ring_of_jumping", "boots_of_levitation"} {
+		fighter.Inventory = append(fighter.Inventory, attuned(worn(id)))
+	}
+	if sh := mustCompute(t, fighter, lib, Ruleset{}); hasWarning(sh, WarnNoCastingAbility) {
+		t.Errorf("a fighter with spell items: %+v", sh.Warnings)
+	}
+}

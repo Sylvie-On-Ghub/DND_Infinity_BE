@@ -1122,6 +1122,10 @@ type SpellGrant struct {
 	SpellIDs []string  `json:"spell_ids"`
 	Ability  Ability   `json:"ability"`            // casting ability for these spells
 	Resource *Resource `json:"resource,omitempty"` // limited uses or charges; spend is tracked in ResourceUsed
+	// Items only: SaveDC fixes the DC ("save DC 13"; the attack is DC - 8), and NoSave says the spells need
+	// no DC or attack (Sending, Detect Magic). Either way the wielder's spellcasting doesn't matter.
+	SaveDC int  `json:"save_dc,omitempty"`
+	NoSave bool `json:"no_save,omitempty"`
 }
 
 // SpellState is what the character has chosen for one source.
