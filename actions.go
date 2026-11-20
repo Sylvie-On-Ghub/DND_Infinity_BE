@@ -943,6 +943,8 @@ func prereqMet(sh Sheet, p Prerequisite) (met, checkable bool) {
 			return true, false
 		}
 		return sk.Bonus >= p.Min, true
+	case strings.HasPrefix(p.Target, "class_level."):
+		return sh.ClassLevels[strings.TrimPrefix(p.Target, "class_level.")] >= p.Min, true
 	case strings.HasPrefix(p.Target, "feature."):
 		want, n := strings.TrimPrefix(p.Target, "feature."), 0
 		for _, f := range sh.Features {

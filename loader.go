@@ -872,6 +872,9 @@ func (v *validator) checkableTarget(t string) bool {
 	case strings.HasPrefix(t, "feature."):
 		_, ok := v.l.features[strings.TrimPrefix(t, "feature.")]
 		return ok
+	case strings.HasPrefix(t, "class_level."):
+		_, ok := v.l.classes[strings.TrimPrefix(t, "class_level.")]
+		return ok
 	}
 	return false
 }

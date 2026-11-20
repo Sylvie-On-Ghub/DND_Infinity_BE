@@ -1449,6 +1449,8 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 		case strings.HasPrefix(target, "skill."):
 			v, ok := skillBonus[strings.TrimPrefix(target, "skill.")]
 			return v, ok
+		case strings.HasPrefix(target, "class_level."):
+			return g.classLevels[strings.TrimPrefix(target, "class_level.")], true
 		case strings.HasPrefix(target, "feature."):
 			want := strings.TrimPrefix(target, "feature.")
 			for _, f := range g.features {
@@ -1536,6 +1538,7 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 		Languages:        g.languages,
 		Attacks:          attacks,
 		Resources:        resources,
+		ClassLevels:      g.classLevels,
 		CasterLevel:      casterLevel,
 		Spellcasting:     spellSources,
 		Inventory:        invRes.views,

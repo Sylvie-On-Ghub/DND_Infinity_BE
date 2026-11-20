@@ -617,6 +617,7 @@ type Sheet struct {
 	Actions          []Action                `json:"actions"`
 	Attacks          []AttackView            `json:"attacks"`
 	Resources        []ResourceView          `json:"resources"`
+	ClassLevels      map[string]int          `json:"class_levels"` // class id -> levels in it
 	CasterLevel      int                     `json:"caster_level"` // combined, for multiclass slot tables (pact casters excluded)
 	Spellcasting     []SpellSourceView       `json:"spellcasting"`
 	SpellSlots       []SlotView              `json:"spell_slots"`

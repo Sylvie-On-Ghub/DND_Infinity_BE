@@ -1289,3 +1289,37 @@ func TestResourceMaxMul(t *testing.T) {
 		t.Errorf("Int 16 with no multiplier = %d, want 3", got)
 	}
 }
+
+func TestClassLevelPrerequisite(t *testing.T) {
+	p := Prerequisite{Description: "Level 6 Rogue", Target: "class_level.rogue", Min: 6}
+	lib := fakeLib{
+		features: map[string]Feature{"f": {ID: "f", Name: "F", Prerequisites: []Prerequisite{p}}},
+		classes: map[string]Class{
+			"rogue":  {ID: "rogue", Name: "Rogue", Levels: make([][]string, 20)},
+			"wizard": {ID: "wizard", Name: "Wizard", Levels: make([][]string, 20)},
+		},
+	}
+	at := func(classes ...ClassLevel) Sheet {
+		c := newChar(1, nil)
+		c.Classes = classes
+		c.FeatureIDs = []string{"f"}
+		return mustCompute(t, c, lib, Ruleset{})
+	}
+	low := at(cls("rogue", 5), cls("wizard", 3))
+	if !hasWarning(low, WarnPrereqUnmet) {
+		t.Errorf("rogue 5 / wizard 3 should miss Level 6 Rogue: %+v", low.Warnings)
+	}
+	if met, ok := prereqMet(low, p); met || !ok {
+		t.Errorf("prereqMet at rogue 5 = %v, %v", met, ok)
+	}
+	high := at(cls("rogue", 6))
+	if hasWarning(high, WarnPrereqUnmet) || hasWarning(high, WarnPrereqUnverifiable) {
+		t.Errorf("rogue 6 should meet it: %+v", high.Warnings)
+	}
+	if high.ClassLevels["rogue"] != 6 {
+		t.Errorf("class levels = %v", high.ClassLevels)
+	}
+	if met, ok := prereqMet(high, p); !met || !ok {
+		t.Errorf("prereqMet at rogue 6 = %v, %v", met, ok)
+	}
+}
