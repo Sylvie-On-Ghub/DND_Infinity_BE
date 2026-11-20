@@ -351,3 +351,40 @@ func TestItemPoolNotInPool(t *testing.T) {
 		t.Errorf("a longsword isn't replicable: %+v", sh.Warnings)
 	}
 }
+
+// An infusion that needs attunement gates only its own effects: an unattuned infused shield keeps its
+// own +2 AC and any +X tag.
+func TestInfusionAttunementKeepsBaseItem(t *testing.T) {
+	extra := map[string]string{"features/more.json": `[{"id":"inf_rep_shield","name":"Infusion: Repulsion Shield","origin":"class",
+		"infusion":{"id":"repulsion_shield","items":[{"kind":"shield"}],"requires_attunement":true,"bonus":1}}]`}
+	lib := infusionLib(t, extra)
+	c := infChar(6, worn("shield", "infusion:repulsion_shield"))
+	c.FeatureIDs = []string{"inf_rep_shield"}
+	if sh := mustCompute(t, c, lib, Ruleset{}); sh.AC != 12 {
+		t.Errorf("unattuned Repulsion Shield: AC %d, want 12 (the shield's own +2)", sh.AC)
+	}
+	c.Inventory[0].Attuned = true
+	if sh := mustCompute(t, c, lib, Ruleset{}); sh.AC != 13 {
+		t.Errorf("attuned Repulsion Shield: AC %d, want 13", sh.AC)
+	}
+	c.Inventory[0] = worn("longsword", "+1", "infusion:repulsion_shield")
+	plainSword := infChar(6, worn("longsword", "+1"))
+	if got, want := taggedAttack(t, mustCompute(t, c, lib, Ruleset{}), "Longsword +1 (Repulsion Shield)").ToHit,
+		taggedAttack(t, mustCompute(t, plainSword, lib, Ruleset{}), "Longsword +1").ToHit; got != want {
+		t.Errorf("unattuned infused +1 sword to hit %d, want %d (the +1 stays)", got, want)
+	}
+}
+
+// A stack of infused items is several infused items: each counts toward the limit, and the stack warns.
+func TestInfusionStack(t *testing.T) {
+	lib := infusionLib(t, nil)
+	stack := worn("longsword", "infusion:enhanced_weapon")
+	stack.Quantity = 5
+	sh := mustCompute(t, infChar(10, stack), lib, Ruleset{})
+	if !hasWarning(sh, WarnInfusionDuplicate) {
+		t.Errorf("5 infused longswords in one stack: %+v", sh.Warnings)
+	}
+	if !hasWarning(sh, WarnInfusionOverLimit) {
+		t.Errorf("5 infused longswords exceed the limit of 4: %+v", sh.Warnings)
+	}
+}

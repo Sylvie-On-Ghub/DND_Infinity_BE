@@ -169,7 +169,7 @@ func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, sele
 		if len(tags) == 0 {
 			continue
 		}
-		total += len(tags)
+		total += len(tags) * max(e.Quantity, 1) // each item in a stack is infused separately
 		it, err := resolveInvItem(lib, InventoryItem{ItemID: e.ItemID, Custom: e.Custom, ID: e.ID}, i, infusionCtx{})
 		if err != nil {
 			continue // already warned as an unknown item
@@ -177,6 +177,9 @@ func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, sele
 		ref := e.ID
 		if ref == "" {
 			ref = fmt.Sprintf("%d", i+1)
+		}
+		if e.Quantity > 1 {
+			warn(WarnInfusionDuplicate, ref+":stack", fmt.Sprintf("%d × %s share an infusion tag; each infused item is its own entry", e.Quantity, it.Name))
 		}
 		if len(tags) > 1 {
 			warn(WarnInfusionDuplicate, ref+":several", fmt.Sprintf("%s carries %d infusions; an item holds only one", it.Name, len(tags)))
@@ -271,4 +274,15 @@ func itemPoolLevel(it Item, tag string) (level int, ok bool) {
 		}
 	}
 	return 0, false
+}
+
+// withoutAttunement is the context minus the infusions that need attunement: what an unattuned item gets.
+func (inf infusionCtx) withoutAttunement() infusionCtx {
+	out := infusionCtx{known: map[string]knownInfusion{}}
+	for id, k := range inf.known {
+		if !k.def.RequiresAttunement {
+			out.known[id] = k
+		}
+	}
+	return out
 }

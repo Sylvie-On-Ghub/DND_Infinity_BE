@@ -1611,6 +1611,17 @@ func (g *gathered) applyInventory(c Character, lib Library) {
 			continue
 		}
 
+		if it.RequiresAttunement && !inv.Attuned {
+			// An infusion that needs attunement gates only its own effects: the item underneath (a shield's
+			// +2, a +1 tag) still works.
+			if base, err := resolveInvItem(lib, inv, i, g.infusions.withoutAttunement()); err == nil && !base.RequiresAttunement {
+				g.warnings = append(g.warnings, mkWarning(WarnNotAttuned, it.ID, "", "", it.ID,
+					fmt.Sprintf("%s is equipped but not attuned, so its infusion is not applied", it.Name)))
+				base.Name = it.Name
+				it = base
+			}
+		}
+
 		switch it.Kind {
 		case ItemArmour:
 			armourCount++
