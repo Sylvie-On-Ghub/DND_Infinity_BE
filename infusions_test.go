@@ -1,0 +1,173 @@
+package character
+
+// infusions_test.go - artificer infusions on inventory items, with a small in-memory pack: a class "art"
+// that knows four infusions at level 1, and the plain items they go on.
+
+import (
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+)
+
+var infusionPackFiles = map[string]string{
+	"classes/art.json": `{"id":"art","name":"Art","hit_die":8,
+		"starting_grants":{"weapon_profs":["simple","martial"],"armour_profs":["light","medium","shield"]},
+		"levels":[["inf_def","inf_wpn","inf_focus","inf_resist"],["inf_max"],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]],
+		"spellcasting":{"ability":"int","divisor":1,"prep":"known"}}`,
+	"classes/fighter.json": `{"id":"fighter","name":"Fighter","hit_die":10,"levels":[[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]]}`,
+	"features/infusions.json": `[
+		{"id":"inf_def","name":"Infusion: Enhanced Defense","origin":"class","tags":["artificer_infusion"],
+			"infusion":{"id":"enhanced_defense","items":[{"kind":"armour"},{"kind":"shield"}],"bonus":1,"bonus_tiers":[{"min_level":10,"bonus":2}]}},
+		{"id":"inf_wpn","name":"Infusion: Enhanced Weapon","origin":"class","tags":["artificer_infusion"],
+			"infusion":{"id":"enhanced_weapon","items":[{"kind":"weapon"}],"bonus":1,"bonus_tiers":[{"min_level":10,"bonus":2}]}},
+		{"id":"inf_focus","name":"Infusion: Enhanced Arcane Focus","origin":"class","tags":["artificer_infusion"],
+			"infusion":{"id":"enhanced_arcane_focus","items":[{"id":"wand"}],"requires_attunement":true,"bonus":1,"bonus_target":"spell.attack",
+				"modifiers":[{"target":"spell.attack","kind":"note","note":"Your spell attacks ignore half cover."}]}},
+		{"id":"inf_resist","name":"Infusion: Resistant Armor","origin":"class","tags":["artificer_infusion"],
+			"infusion":{"id":"resistant_armor","items":[{"kind":"armour"}],"requires_attunement":true,"options":["fire","cold"],
+				"modifiers":[{"target":"resist.{option}","kind":"set","value":1}]}},
+		{"id":"inf_max","name":"Infused Items","origin":"class",
+			"modifiers":[{"target":"infusions.max","kind":"set","value":2}],
+			"tiers":[{"min_level":6,"modifiers":[{"target":"infusions.max","kind":"set","value":3}]},
+				{"min_level":10,"modifiers":[{"target":"infusions.max","kind":"set","value":4}]}]}]`,
+	"items/items.json": `[
+		{"id":"shield","name":"Shield","kind":"shield","modifiers":[{"target":"ac","kind":"add","value":2}]},
+		{"id":"scale_mail","name":"Scale Mail","kind":"armour","ac_formula":{"id":"scale_mail","name":"Scale Mail","formula":{"base":14,"terms":[{"source":"mod.dex","max":2}]}}},
+		{"id":"longsword","name":"Longsword","kind":"weapon","weapon":{"category":"martial","attack":{"damage_dice":"1d8","damage_type":"slashing","range_normal":5}}},
+		{"id":"wand","name":"Wand","kind":"other","tags":["arcane_focus"]},
+		{"id":"brooch","name":"Brooch","kind":"other","rarity":"uncommon"}]`,
+}
+
+func infusionLib(t *testing.T, extra map[string]string) *ContentLibrary {
+	t.Helper()
+	files := maps.Clone(infusionPackFiles)
+	maps.Copy(files, extra)
+	lib := mustLoad(t, LoadOptions{}, memPack("p", files))
+	if lib.HasErrors() {
+		dumpIssues(t, lib)
+		t.Fatal("the infusion test pack should load without errors")
+	}
+	return lib
+}
+
+// infChar is an artificer-like "art" character with Int 16 and the given inventory.
+func infChar(level int, inv ...InventoryItem) Character {
+	c := newChar(level, map[Ability]int{Int: 16})
+	c.Classes = []ClassLevel{cls("art", level)}
+	c.Inventory = inv
+	return c
+}
+
+func worn(id string, tags ...string) InventoryItem {
+	return InventoryItem{ItemID: id, Quantity: 1, Equipped: true, Tags: tags}
+}
+
+func TestInfusionShieldAC(t *testing.T) {
+	lib := infusionLib(t, nil)
+	sh := mustCompute(t, infChar(2, worn("shield", "infusion:enhanced_defense")), lib, Ruleset{})
+	if sh.AC != 13 {
+		t.Errorf("AC = %d, want 13 (10 + shield 2 + infusion 1)", sh.AC)
+	}
+	if len(sh.Inventory) != 1 || sh.Inventory[0].Name != "Shield (Enhanced Defense)" {
+		t.Errorf("inventory = %+v", sh.Inventory)
+	}
+}
+
+func TestInfusionNeedsEquipped(t *testing.T) {
+	lib := infusionLib(t, nil)
+	if sh := mustCompute(t, infChar(2, InventoryItem{ItemID: "shield", Quantity: 1, Tags: []string{"infusion:enhanced_defense"}}), lib, Ruleset{}); sh.AC != 10 {
+		t.Errorf("unequipped infused shield: AC = %d, want 10", sh.AC)
+	}
+}
+
+func TestInfusionBonusScales(t *testing.T) {
+	lib := infusionLib(t, nil)
+	gain := func(c Character) int {
+		t.Helper()
+		c.Inventory = []InventoryItem{worn("longsword"), worn("longsword", "infusion:enhanced_weapon")}
+		sh := mustCompute(t, c, lib, Ruleset{})
+		plain, magic := taggedAttack(t, sh, "Longsword"), taggedAttack(t, sh, "Longsword (Enhanced Weapon)")
+		if magic.DamageBonus-plain.DamageBonus != magic.ToHit-plain.ToHit {
+			t.Errorf("hit and damage should rise together: %+v vs %+v", magic, plain)
+		}
+		return magic.ToHit - plain.ToHit
+	}
+	if got := gain(infChar(9)); got != 1 {
+		t.Errorf("art 9: +%d, want +1", got)
+	}
+	if got := gain(infChar(10)); got != 2 {
+		t.Errorf("art 10: +%d, want +2", got)
+	}
+	multi := infChar(9)
+	multi.Classes = append(multi.Classes, cls("fighter", 5))
+	if got := gain(multi); got != 1 {
+		t.Errorf("art 9 / fighter 5: +%d, want +1 (the artificer level counts)", got)
+	}
+}
+
+func classSource(t *testing.T, sh Sheet) SpellSourceView {
+	t.Helper()
+	for _, s := range sh.Spellcasting {
+		if s.Kind == SourceClass {
+			return s
+		}
+	}
+	t.Fatalf("no class spell source in %+v", sh.Spellcasting)
+	return SpellSourceView{}
+}
+
+func TestInfusionAttunement(t *testing.T) {
+	lib := infusionLib(t, nil)
+	base := classSource(t, mustCompute(t, infChar(2), lib, Ruleset{})).AttackBonus
+
+	unattuned := mustCompute(t, infChar(2, worn("wand", "infusion:enhanced_arcane_focus")), lib, Ruleset{})
+	if !hasWarning(unattuned, WarnNotAttuned) {
+		t.Errorf("the infused wand needs attunement: %+v", unattuned.Warnings)
+	}
+	if got := classSource(t, unattuned).AttackBonus; got != base {
+		t.Errorf("unattuned spell attack = %d, want %d", got, base)
+	}
+
+	wand := worn("wand", "infusion:enhanced_arcane_focus")
+	wand.Attuned = true
+	attuned := mustCompute(t, infChar(2, wand), lib, Ruleset{})
+	if got := classSource(t, attuned).AttackBonus; got != base+1 {
+		t.Errorf("attuned spell attack = %d, want %d", got, base+1)
+	}
+	if !slices.ContainsFunc(attuned.Notes, func(m Modifier) bool { return strings.Contains(m.Note, "half cover") }) {
+		t.Errorf("the focus's note is missing: %+v", attuned.Notes)
+	}
+}
+
+func TestInfusionOption(t *testing.T) {
+	lib := infusionLib(t, nil)
+	armour := worn("scale_mail", "infusion:resistant_armor:fire")
+	armour.Attuned = true
+	sh := mustCompute(t, infChar(6, armour), lib, Ruleset{})
+	if !slices.Contains(sh.Resistances, DamageType("fire")) || slices.Contains(sh.Resistances, DamageType("cold")) {
+		t.Errorf("resistances = %v, want fire only", sh.Resistances)
+	}
+}
+
+func TestInfusionUnknown(t *testing.T) {
+	lib := infusionLib(t, nil)
+	c := infChar(2, worn("shield", "infusion:enhanced_defense"))
+	c.Classes = []ClassLevel{cls("fighter", 2)}
+	if sh := mustCompute(t, c, lib, Ruleset{}); sh.AC != 12 {
+		t.Errorf("an unknown infusion gave AC %d, want 12", sh.AC)
+	}
+}
+
+func TestInfusionLoaderChecks(t *testing.T) {
+	for name, feats := range map[string]string{
+		"duplicate id": `[{"id":"a","name":"A","origin":"class","infusion":{"id":"same","items":[{"kind":"weapon"}]}},
+			{"id":"b","name":"B","origin":"class","infusion":{"id":"same","items":[{"kind":"weapon"}]}}]`,
+		"no items": `[{"id":"a","name":"A","origin":"class","infusion":{"id":"lonely"}}]`,
+	} {
+		_, err := LoadPacks(LoadOptions{Strict: true}, memPack("p", map[string]string{"features/f.json": feats}))
+		if err == nil {
+			t.Errorf("%s: want a load error", name)
+		}
+	}
+}

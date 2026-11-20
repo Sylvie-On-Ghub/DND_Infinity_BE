@@ -484,11 +484,12 @@ var (
 )
 
 type validator struct {
-	l       *ContentLibrary
-	skills  map[string]bool
-	petTags map[string]petTagUse // pet.<tag>.* targets seen, checked against creature tags at the end
-	forms   map[string]string    // declared form id -> id of the feature declaring it
-	formChs map[string]string    // form id + "/" + choice id -> id of the feature adding that form choice
+	l           *ContentLibrary
+	skills      map[string]bool
+	petTags     map[string]petTagUse // pet.<tag>.* targets seen, checked against creature tags at the end
+	forms       map[string]string    // declared form id -> id of the feature declaring it
+	formChs     map[string]string    // form id + "/" + choice id -> id of the feature adding that form choice
+	infusionIDs map[string]string    // infusion id -> id of the feature defining it
 }
 
 type petTagUse struct{ kind, id string }
@@ -1073,6 +1074,7 @@ func (v *validator) feature(f Feature) {
 	}
 
 	v.modifiers(k, f.ID, "feature", f.Modifiers)
+	v.infusion(f)
 	v.actions(k, f.ID, "feature", f.Actions)
 	v.resource(k, f.ID, "feature", f.Resource)
 	v.grants(k, f.ID, "feature", f.Grants)
@@ -1311,4 +1313,65 @@ func touchesAbilityScores(f Feature) bool {
 		}
 	}
 	return false
+}
+
+// infusion validates an infusion block. Ids are unique across the library, since inventory tags name them.
+func (v *validator) infusion(f Feature) {
+	const k = "feature"
+	d := f.Infusion
+	if d == nil {
+		return
+	}
+	if !infusionRe.MatchString("infusion:" + d.ID) {
+		v.err(k, f.ID, "infusion id %q must be lower-case letters, digits and underscores", d.ID)
+	}
+	if other, dup := v.infusionIDs[d.ID]; dup {
+		v.err(k, f.ID, "infusion id %q is already used by feature %q", d.ID, other)
+	} else {
+		if v.infusionIDs == nil {
+			v.infusionIDs = map[string]string{}
+		}
+		v.infusionIDs[d.ID] = f.ID
+	}
+	if len(d.Items) == 0 {
+		v.err(k, f.ID, "infusion %q lists no items it can go on (use [{}] for any item)", d.ID)
+	}
+	for _, t := range d.Items {
+		if t.Kind != "" && t.Kind != ItemArmour && t.Kind != ItemShield && t.Kind != ItemWeapon && t.Kind != ItemOther {
+			v.err(k, f.ID, "infusion %q: unknown item kind %q", d.ID, t.Kind)
+		}
+	}
+	// {option} targets are checked with each option filled in.
+	opts := d.Options
+	if len(opts) == 0 {
+		opts = []string{""}
+	}
+	for _, o := range opts {
+		mods := slices.Clone(d.Modifiers)
+		for i := range mods {
+			if strings.Contains(mods[i].Target, "{option}") {
+				if o == "" {
+					v.err(k, f.ID, "infusion %q: %q needs options to fill in", d.ID, mods[i].Target)
+				}
+				mods[i].Target = strings.ReplaceAll(mods[i].Target, "{option}", o)
+			}
+		}
+		v.modifiers(k, f.ID, "infusion", mods)
+	}
+	if d.BonusTarget != "" {
+		v.modifiers(k, f.ID, "infusion bonus", []Modifier{{Target: d.BonusTarget, Kind: ModAdd, Value: 1}})
+	}
+	if d.ItemChoice != "" && !slices.ContainsFunc(f.Choices, func(c Choice) bool { return c.ID == d.ItemChoice }) {
+		v.err(k, f.ID, "infusion %q: item_choice %q is not one of the feature's choices", d.ID, d.ItemChoice)
+	}
+}
+
+// Infusion finds the feature defining an infusion id.
+func (l *ContentLibrary) Infusion(id string) (Feature, bool) {
+	for _, fid := range sortedKeys(l.features) {
+		if f := l.features[fid]; f.Infusion != nil && f.Infusion.ID == id {
+			return f, true
+		}
+	}
+	return Feature{}, false
 }

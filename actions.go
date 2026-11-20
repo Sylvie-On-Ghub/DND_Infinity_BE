@@ -596,7 +596,7 @@ func PatchEntry(c *Character, lib Library, entryID string, patch map[string]json
 			if err := json.Unmarshal(raw, &tags); err != nil {
 				return badReq("tags has the wrong type: %v", err)
 			}
-			it, err := resolveInvItem(lib, e, i)
+			it, err := resolveInvItem(lib, e, i, infusionCtx{}) // tags are checked, not applied
 			if err != nil {
 				return badReq("this entry's item can't be resolved, so it can't be tagged: %v", err)
 			}

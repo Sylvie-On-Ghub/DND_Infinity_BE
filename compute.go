@@ -163,6 +163,8 @@ type gathered struct {
 	forms       []formEntry
 	formChoices []formChoiceEntry
 
+	infusions infusionCtx // artificer infusions the character knows
+
 	lib Library // for checking picks from spell pools
 }
 
@@ -470,6 +472,7 @@ func choiceSize(ch Choice) int {
 // choices, and returns further feature ids to visit. level is the already-resolved tier level.
 func (g *gathered) applyFeature(c Character, f Feature, level int) []string {
 	g.features = append(g.features, f)
+	g.infusions.learn(f, level)
 
 	res := f.Resource
 	for _, m := range f.Modifiers {
@@ -973,7 +976,7 @@ var fixedTargets = map[string]bool{
 	TargetAC: true, TargetInitiative: true, TargetMaxHP: true, TargetProficiencyBonus: true,
 	TargetSpellSaveDC: true, TargetSpellAttack: true, TargetAttackAll: true, TargetAttackMelee: true,
 	TargetAttackRanged: true, TargetCheckAll: true, TargetSaveAll: true, TargetDeathSave: true,
-	TargetCarryCapacity: true, TargetJackOfAllTrades: true, TargetToolExpertise: true, TargetAttunementMax: true,
+	TargetCarryCapacity: true, TargetJackOfAllTrades: true, TargetToolExpertise: true, TargetInfusionsMax: true, TargetAttunementMax: true,
 	TargetDamageAll: true, TargetDamageMelee: true, TargetDamageRanged: true, TargetDamageSpell: true,
 	TargetShortRestExhaustion: true,
 	TargetShapeMaxCR:          true, TargetShapeTempHP: true, TargetShapeCastSpells: true,
@@ -1215,7 +1218,7 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 	})
 
 	// Inventory and carrying are worked out first: variant encumbrance comes back as ordinary modifiers.
-	invRes := computeInventory(c, lib, rules, newCalc(mods))
+	invRes := computeInventory(c, lib, rules, newCalc(mods), g.infusions)
 	mods = dedupe(resolveSpeedValues(append(mods, invRes.mods...), shape.speeds()))
 	k := newCalc(mods)
 
@@ -1585,7 +1588,7 @@ func (g *gathered) applyInventory(c Character, lib Library) {
 		if !inv.Equipped {
 			continue
 		}
-		it, err := resolveInvItem(lib, inv, i)
+		it, err := resolveInvItem(lib, inv, i, g.infusions)
 		if err != nil {
 			g.warnings = append(g.warnings, mkWarning(WarnUnknownID, inv.ItemID, "", "", inv.ItemID,
 				fmt.Sprintf("item %q was not found in the library", inv.ItemID)))

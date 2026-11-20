@@ -255,6 +255,7 @@ type Feature struct {
 	Repeatable    bool           `json:"repeatable,omitempty"`    // can be taken more than once (Ability Score Improvement as a feat); each pick is its own instance with its own choices
 	Spells        *SpellGrant    `json:"spells,omitempty"`        // spells this feature lets the character cast (innate casting)
 	Pets          *PetGrant      `json:"pets,omitempty"`          // creatures this feature lets the character keep as pets
+	Infusion      *Infusion      `json:"infusion,omitempty"`      // an artificer infusion, applied to inventory entries tagged infusion:<id> (infusions.go)
 	Form          *FormDef       `json:"form,omitempty"`          // a temporary state this feature lets the character switch on (Rage, Bladesong)
 	FormChoices   []FormChoice   `json:"form_choices,omitempty"`  // picks offered when a form is switched on, declared by the feature that adds them
 }

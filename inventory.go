@@ -30,7 +30,9 @@ func round2(f float64) float64 { return math.Round(f*100) / 100 }
 // resolveInvItem finds the item for an inventory entry. An inline Custom item wins over item_id.
 // Custom items without an id get one derived from the entry, so modifier sources stay distinct.
 // The entry's tags are applied to the result.
-func resolveInvItem(lib Library, inv InventoryItem, index int) (Item, error) {
+// resolveInvItem returns the entry's item with its tags applied: +X and words, then the infusions the
+// character knows.
+func resolveInvItem(lib Library, inv InventoryItem, index int, inf infusionCtx) (Item, error) {
 	if inv.Custom != nil {
 		it := *inv.Custom
 		if it.ID == "" {
@@ -40,7 +42,7 @@ func resolveInvItem(lib Library, inv InventoryItem, index int) (Item, error) {
 				it.ID = fmt.Sprintf("custom:%d", index)
 			}
 		}
-		return applyItemTags(it, inv.Tags), nil
+		return applyTags(it, inv.Tags, inf), nil
 	}
 	if inv.ItemID == "" {
 		return Item{}, fmt.Errorf("inventory entry %d has neither item_id nor custom", index+1)
@@ -49,7 +51,12 @@ func resolveInvItem(lib Library, inv InventoryItem, index int) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	return applyItemTags(it, inv.Tags), nil
+	return applyTags(it, inv.Tags, inf), nil
+}
+
+func applyTags(it Item, tags []string, inf infusionCtx) Item {
+	_, _, infusions, _ := parseItemTags(tags)
+	return applyInfusions(applyItemTags(it, tags), infusions, inf)
 }
 
 // encumbranceModifiers are the variant-rule penalties: -10 speed when encumbered; -20 speed and
@@ -87,7 +94,7 @@ type inventoryResult struct {
 
 // computeInventory takes k0, a calc built from the modifiers so far, only to read the Strength score,
 // carry_capacity and attunement.max; the encumbrance modifiers it returns are added before the final calc is built.
-func computeInventory(c Character, lib Library, rules Ruleset, k0 *calc) inventoryResult {
+func computeInventory(c Character, lib Library, rules Ruleset, k0 *calc, inf infusionCtx) inventoryResult {
 	res := inventoryResult{views: []InventoryView{}}
 
 	type entry struct {
@@ -100,7 +107,7 @@ func computeInventory(c Character, lib Library, rules Ruleset, k0 *calc) invento
 	attuned := 0
 
 	for i, inv := range c.Inventory {
-		it, err := resolveInvItem(lib, inv, i)
+		it, err := resolveInvItem(lib, inv, i, inf)
 		entries[i] = entry{inv: inv, item: it, ok: err == nil}
 		if err != nil {
 			ref := inv.ItemID
