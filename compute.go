@@ -1230,6 +1230,7 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 
 	warnings := append([]Warning{}, g.warnings...)
 	warnings = append(warnings, invRes.warnings...)
+	warnings = append(warnings, infusionWarnings(c, lib, g.infusions, k.apply(TargetInfusionsMax, 0), c.Selections)...)
 
 	warnings = append(warnings, shapeWarns...)
 

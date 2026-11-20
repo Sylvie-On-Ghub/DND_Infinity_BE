@@ -7,6 +7,7 @@ package character
 // like any other.
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -14,6 +15,16 @@ import (
 // TargetInfusionsMax is how many infusions the character can have active at once ("Infused Items").
 // Every infusion tag counts, so armour carrying several infusions counts each one.
 const TargetInfusionsMax = "infusions.max"
+
+// Infusion warnings. Like everything else they never reject: the tag stays, and a known infusion still
+// applies to an item it shouldn't be on.
+const (
+	WarnInfusionUnknown   WarningCode = "infusion_unknown"    // the character doesn't know it, or no such infusion
+	WarnInfusionBadItem   WarningCode = "infusion_bad_item"   // the item doesn't qualify, or is already magic
+	WarnInfusionDuplicate WarningCode = "infusion_duplicate"  // one infusion on two items, or two on one item
+	WarnInfusionOverLimit WarningCode = "infusion_over_limit" // more infusions than Infused Items allows
+	WarnInfusionBadOption WarningCode = "infusion_bad_option" // a missing, unknown or unwanted option
+)
 
 type Infusion struct {
 	ID                 string           `json:"id"`
@@ -140,4 +151,109 @@ func applyInfusions(it Item, tags []infusionTag, inf infusionCtx) Item {
 		it.Name += " (" + k.name + ")"
 	}
 	return it
+}
+
+// infusionWarnings checks every infusion tag in the inventory, equipped or not. limit is infusions.max.
+func infusionWarnings(c Character, lib Library, inf infusionCtx, limit int, selections []Selection) []Warning {
+	var out []Warning
+	warn := func(code WarningCode, ref, msg string) {
+		out = append(out, mkWarning(code, "", "", "", ref, msg))
+	}
+	finder, _ := lib.(interface{ Infusion(id string) (Feature, bool) })
+
+	total := 0
+	entriesOf := map[string][]string{} // infusion id -> item ids of the entries carrying it
+	for i, e := range c.Inventory {
+		_, bonus, tags, _ := parseItemTags(e.Tags)
+		if len(tags) == 0 {
+			continue
+		}
+		total += len(tags)
+		it, err := resolveInvItem(lib, InventoryItem{ItemID: e.ItemID, Custom: e.Custom, ID: e.ID}, i, infusionCtx{})
+		if err != nil {
+			continue // already warned as an unknown item
+		}
+		ref := e.ID
+		if ref == "" {
+			ref = fmt.Sprintf("%d", i+1)
+		}
+		if len(tags) > 1 {
+			warn(WarnInfusionDuplicate, ref+":several", fmt.Sprintf("%s carries %d infusions; an item holds only one", it.Name, len(tags)))
+		}
+		for _, tag := range tags {
+			tref := ref + ":" + tag.String()
+			k, ok := inf.known[tag.ID]
+			if !ok {
+				if f, exists := lookupInfusion(finder, tag.ID); exists {
+					warn(WarnInfusionUnknown, tref, fmt.Sprintf("%s is infused with %s, which you don't know", it.Name, f.Name))
+				} else {
+					warn(WarnInfusionUnknown, tref, fmt.Sprintf("%s: there is no infusion %q", it.Name, tag.ID))
+				}
+				continue
+			}
+			d := k.def
+			entriesOf[d.ID] = append(entriesOf[d.ID], it.ID)
+			switch {
+			case d.ItemChoice != "":
+				if !contains(pickedItems(selections, k.featureID, d.ItemChoice), it.ID) {
+					warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s isn't one of the items you chose for %s", it.Name, k.name))
+				}
+			case !d.matches(it):
+				warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s can't go on %s", k.name, it.Name))
+			case it.Rarity != "" || bonus != 0:
+				warn(WarnInfusionBadItem, tref, fmt.Sprintf("%s is already magic; infusions go on nonmagical items", it.Name))
+			}
+			switch {
+			case len(d.Options) > 0 && tag.Option == "":
+				warn(WarnInfusionBadOption, tref, fmt.Sprintf("%s needs one of: %s (infusion:%s:<option>)", k.name, strings.Join(d.Options, ", "), d.ID))
+			case len(d.Options) > 0 && !contains(d.Options, tag.Option):
+				warn(WarnInfusionBadOption, tref, fmt.Sprintf("%s: %q isn't one of %s", k.name, tag.Option, strings.Join(d.Options, ", ")))
+			case len(d.Options) == 0 && tag.Option != "":
+				warn(WarnInfusionBadOption, tref, fmt.Sprintf("%s takes no option, but %q was given", k.name, tag.Option))
+			}
+		}
+	}
+
+	for _, id := range sortedKeys(entriesOf) {
+		items, d := entriesOf[id], inf.known[id].def
+		if d.ItemChoice == "" {
+			if len(items) > 1 {
+				warn(WarnInfusionDuplicate, id, fmt.Sprintf("%s is on %d items; each infusion goes on one", inf.known[id].name, len(items)))
+			}
+			continue
+		}
+		seen := map[string]bool{}
+		for _, item := range items {
+			if seen[item] {
+				warn(WarnInfusionDuplicate, id+":"+item, fmt.Sprintf("%s is replicated more than once", item))
+			}
+			seen[item] = true
+		}
+	}
+
+	if total > limit {
+		warn(WarnInfusionOverLimit, fmt.Sprintf("%d/%d", total, limit),
+			fmt.Sprintf("%d infusions are active but you can keep %d at once", total, limit))
+	}
+	return out
+}
+
+func lookupInfusion(finder interface{ Infusion(id string) (Feature, bool) }, id string) (Feature, bool) {
+	if finder == nil {
+		return Feature{}, false
+	}
+	return finder.Infusion(id)
+}
+
+// pickedItems is every item picked in choice choiceID of any instance of the feature (a repeatable
+// infusion picked twice has two instances, each with its own pick).
+func pickedItems(selections []Selection, featureID, choiceID string) []string {
+	base := baseFeatureID(featureID)
+	var out []string
+	for _, sel := range selections {
+		if sel.ChoiceID == choiceID && baseFeatureID(sel.FeatureID) == base {
+			out = append(out, sel.Picked...)
+		}
+	}
+	return out
 }

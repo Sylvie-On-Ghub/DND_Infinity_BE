@@ -171,3 +171,93 @@ func TestInfusionLoaderChecks(t *testing.T) {
 		}
 	}
 }
+
+var infusionCodes = []WarningCode{WarnInfusionUnknown, WarnInfusionBadItem, WarnInfusionDuplicate, WarnInfusionOverLimit, WarnInfusionBadOption}
+
+func TestInfusionWarningsUnknown(t *testing.T) {
+	lib := infusionLib(t, nil)
+	c := infChar(2, worn("shield", "infusion:enhanced_defense"))
+	c.Classes = []ClassLevel{cls("fighter", 2)}
+	if sh := mustCompute(t, c, lib, Ruleset{}); !hasWarning(sh, WarnInfusionUnknown) {
+		t.Errorf("want infusion_unknown: %+v", sh.Warnings)
+	}
+	if sh := mustCompute(t, infChar(2, worn("shield", "infusion:nonsense")), lib, Ruleset{}); !hasWarning(sh, WarnInfusionUnknown) {
+		t.Errorf("want infusion_unknown for an infusion that doesn't exist: %+v", sh.Warnings)
+	}
+}
+
+func TestInfusionWarningsBadItem(t *testing.T) {
+	lib := infusionLib(t, nil)
+	if sh := mustCompute(t, infChar(2, worn("longsword", "infusion:enhanced_defense")), lib, Ruleset{}); !hasWarning(sh, WarnInfusionBadItem) {
+		t.Errorf("want infusion_bad_item: %+v", sh.Warnings)
+	}
+}
+
+func TestInfusionOnMagicItem(t *testing.T) {
+	lib := infusionLib(t, nil)
+	sh := mustCompute(t, infChar(2, worn("shield", "+1", "infusion:enhanced_defense")), lib, Ruleset{})
+	if !hasWarning(sh, WarnInfusionBadItem) {
+		t.Errorf("a +1 shield is already magic: %+v", sh.Warnings)
+	}
+	if sh.AC != 14 {
+		t.Errorf("AC = %d, want 14: both bonuses still apply", sh.AC)
+	}
+	extra := map[string]string{"features/more.json": `[{"id":"inf_any","name":"Infusion: Any","origin":"class","infusion":{"id":"any","items":[{}]}}]`}
+	lib = infusionLib(t, extra)
+	c := infChar(2, worn("brooch", "infusion:any"))
+	c.FeatureIDs = []string{"inf_any"}
+	if sh := mustCompute(t, c, lib, Ruleset{}); !hasWarning(sh, WarnInfusionBadItem) {
+		t.Errorf("an uncommon brooch is already magic: %+v", sh.Warnings)
+	}
+}
+
+func TestInfusionWarningsDuplicate(t *testing.T) {
+	lib := infusionLib(t, nil)
+	two := mustCompute(t, infChar(2, worn("shield", "infusion:enhanced_defense"), worn("shield", "infusion:enhanced_defense")), lib, Ruleset{})
+	if !hasWarning(two, WarnInfusionDuplicate) {
+		t.Errorf("one infusion on two shields: %+v", two.Warnings)
+	}
+	both := mustCompute(t, infChar(2, worn("longsword", "infusion:enhanced_weapon", "infusion:enhanced_defense")), lib, Ruleset{})
+	if !hasWarning(both, WarnInfusionDuplicate) {
+		t.Errorf("two infusions on one sword: %+v", both.Warnings)
+	}
+}
+
+func TestInfusionLimit(t *testing.T) {
+	lib := infusionLib(t, nil)
+	armour := worn("scale_mail", "infusion:resistant_armor:fire")
+	armour.Attuned = true
+	three := []InventoryItem{armour, worn("shield", "infusion:enhanced_defense"), worn("longsword", "infusion:enhanced_weapon")}
+	if sh := mustCompute(t, infChar(5, three...), lib, Ruleset{}); !hasWarning(sh, WarnInfusionOverLimit) {
+		t.Errorf("3 infused items at level 5 (limit 2): %+v", sh.Warnings)
+	}
+	if sh := mustCompute(t, infChar(6, three...), lib, Ruleset{}); hasWarning(sh, WarnInfusionOverLimit) {
+		t.Errorf("3 infused items at level 6 (limit 3): %+v", sh.Warnings)
+	}
+	// Two tags on one entry count as two.
+	doubled := []InventoryItem{worn("shield", "infusion:enhanced_defense"), worn("longsword", "infusion:enhanced_weapon", "infusion:enhanced_defense")}
+	if sh := mustCompute(t, infChar(2, doubled...), lib, Ruleset{}); !hasWarning(sh, WarnInfusionOverLimit) {
+		t.Errorf("3 infusion tags at level 2 (limit 2): %+v", sh.Warnings)
+	}
+}
+
+func TestInfusionWarningsBadOption(t *testing.T) {
+	lib := infusionLib(t, nil)
+	for _, tag := range []string{"infusion:resistant_armor", "infusion:resistant_armor:psychic", "infusion:enhanced_defense:fire"} {
+		item := worn("scale_mail", tag)
+		item.Attuned = true
+		if sh := mustCompute(t, infChar(6, item), lib, Ruleset{}); !hasWarning(sh, WarnInfusionBadOption) {
+			t.Errorf("%s: want infusion_bad_option: %+v", tag, sh.Warnings)
+		}
+	}
+}
+
+func TestInfusionWarningsQuiet(t *testing.T) {
+	lib := infusionLib(t, nil)
+	sh := mustCompute(t, infChar(2, worn("shield", "infusion:enhanced_defense")), lib, Ruleset{})
+	for _, code := range infusionCodes {
+		if hasWarning(sh, code) {
+			t.Errorf("unexpected %s: %+v", code, sh.Warnings)
+		}
+	}
+}
