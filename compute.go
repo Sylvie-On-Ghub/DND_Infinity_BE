@@ -1433,6 +1433,9 @@ func Compute(c Character, lib Library, rules Ruleset) (Sheet, error) {
 				re.res.Max = n
 			}
 		}
+		if re.res.MaxPB && pb > re.res.Max {
+			re.res.Max = pb
+		}
 		remaining := re.res.Max - used
 		if remaining < 0 {
 			remaining = 0

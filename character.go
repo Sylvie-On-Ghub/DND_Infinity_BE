@@ -228,6 +228,7 @@ type Resource struct {
 	MaxAbility Ability      `json:"max_ability,omitempty"`
 	MaxBonus   int          `json:"max_bonus,omitempty"` // added to the modifier ("1 + your Charisma modifier")
 	MaxMul     int          `json:"max_mul,omitempty"`   // multiplies the modifier, 0 meaning 1 ("twice your Intelligence modifier")
+	MaxPB      bool         `json:"max_pb,omitempty"`    // uses equal to the proficiency bonus, at least Max
 	Recharge   RechargeType `json:"recharge"`
 	// ShortRestRegain is how many uses a Short Rest gives back when Recharge is a longer rest.
 	ShortRestRegain int `json:"short_rest_regain,omitempty"`

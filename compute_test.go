@@ -1323,3 +1323,34 @@ func TestClassLevelPrerequisite(t *testing.T) {
 		t.Errorf("prereqMet at rogue 6 = %v, %v", met, ok)
 	}
 }
+
+// MaxPB: uses equal to the proficiency bonus, which follows total level (multiclassing included).
+func TestResourceMaxPB(t *testing.T) {
+	lib := fakeLib{
+		features: map[string]Feature{"f": {ID: "f", Name: "F", Resource: &Resource{Name: "Field", Max: 1, MaxPB: true, Recharge: RechargeLongRest}}},
+		classes: map[string]Class{
+			"a": {ID: "a", Name: "A", Levels: make([][]string, 20)},
+			"b": {ID: "b", Name: "B", Levels: make([][]string, 20)},
+		},
+	}
+	uses := func(classes ...ClassLevel) int {
+		t.Helper()
+		c := newChar(1, nil)
+		c.Classes = classes
+		c.FeatureIDs = []string{"f"}
+		r, ok := findResource(mustCompute(t, c, lib, Ruleset{}), "f")
+		if !ok {
+			t.Fatal("no resource")
+		}
+		return r.Max
+	}
+	if got := uses(cls("a", 4)); got != 2 {
+		t.Errorf("level 4: %d uses, want 2", got)
+	}
+	if got := uses(cls("a", 5)); got != 3 {
+		t.Errorf("level 5: %d uses, want 3", got)
+	}
+	if got := uses(cls("a", 3), cls("b", 2)); got != 3 {
+		t.Errorf("a 3 / b 2: %d uses, want 3", got)
+	}
+}
