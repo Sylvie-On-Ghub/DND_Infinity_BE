@@ -67,7 +67,9 @@ func TestArmorerGuardian(t *testing.T) {
 
 func TestArmorerInfiltrator(t *testing.T) {
 	lib := loadArtificerLib(t)
-	sh := mustCompute(t, armorerAt(3, "infiltrator"), lib, Ruleset{})
+	leather := armorerAt(3, "infiltrator")
+	leather.Inventory = []InventoryItem{worn("leather_armor")} // no Stealth disadvantage of its own
+	sh := mustCompute(t, leather, lib, Ruleset{})
 	noContentWarnings(t, sh)
 	a, ok := findAttack(sh, "Lightning Launcher")
 	if !ok || a.ToHit != 5 || a.RangeNormal != 90 || a.RangeLong != 300 || a.DamageType != "lightning" {
@@ -175,5 +177,23 @@ func TestArmorerPerfected(t *testing.T) {
 
 	if sh := mustCompute(t, armorerAt(15, "guardian", perfected("infiltrator")), lib, Ruleset{}); !hasWarning(sh, WarnPrereqUnmet) {
 		t.Errorf("a guardian picking the infiltrator upgrade should warn: %+v", sh.Warnings)
+	}
+}
+
+// Powered Steps and Dampening Field come from the armour: without it on, neither applies.
+func TestArmorerInfiltratorNeedsArmour(t *testing.T) {
+	lib := loadArtificerLib(t)
+	c := armorerAt(3, "infiltrator")
+	c.Inventory = []InventoryItem{{ItemID: "scale_mail", Quantity: 1}}
+	sh := mustCompute(t, c, lib, Ruleset{})
+	if got := sh.Speeds[SpeedWalk]; got != 30 {
+		t.Errorf("walking speed without armour %d, want 30", got)
+	}
+	if sk := sh.Skills["stealth"]; sk.Advantage {
+		t.Errorf("stealth without armour = %+v, want no advantage", sk)
+	}
+	c.Inventory[0].Equipped = true
+	if got := mustCompute(t, c, lib, Ruleset{}).Speeds[SpeedWalk]; got != 35 {
+		t.Errorf("walking speed in armour %d, want 35", got)
 	}
 }

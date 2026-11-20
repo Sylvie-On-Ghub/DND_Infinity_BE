@@ -168,7 +168,7 @@ func applyInfusions(it Item, tags []infusionTag, inf infusionCtx) Item {
 				ws := *it.Weapon
 				ws.MagicBonus += bonus
 				it.Weapon = &ws
-			case it.Kind == ItemArmour || it.Kind == ItemShield:
+			case (it.Kind == ItemArmour || it.Kind == ItemShield) && d.matches(it): // a misplaced weapon infusion adds no AC
 				it.Modifiers = append(it.Modifiers, Modifier{Target: TargetAC, Kind: ModAdd, Value: bonus, SourceID: src + ":" + it.ID})
 			case d.BonusTarget != "":
 				it.Modifiers = append(it.Modifiers, Modifier{Target: d.BonusTarget, Kind: ModAdd, Value: bonus, SourceID: src})

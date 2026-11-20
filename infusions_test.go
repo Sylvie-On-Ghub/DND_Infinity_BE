@@ -495,3 +495,14 @@ func TestArmorModsOff(t *testing.T) {
 func hasInitiativeAdvantage(sh Sheet) bool {
 	return slices.ContainsFunc(sh.Notes, func(m Modifier) bool { return m.Target == TargetInitiative && m.Kind == ModAdvantage })
 }
+
+// A weapon infusion that can't go on the armour warns, and adds no AC: AC comes only from infusions
+// that fit armour.
+func TestWeaponInfusionOnArmourAddsNoAC(t *testing.T) {
+	lib := infusionLib(t, armorModFiles)
+	plain := mustCompute(t, armourer(5, false, worn("scale_mail")), lib, Ruleset{})
+	sh := mustCompute(t, armourer(5, false, worn("scale_mail", "infusion:enhanced_weapon")), lib, Ruleset{})
+	if !hasWarning(sh, WarnInfusionBadItem) || sh.AC != plain.AC {
+		t.Errorf("AC %d (want %d), bad item warned %v", sh.AC, plain.AC, hasWarning(sh, WarnInfusionBadItem))
+	}
+}
