@@ -258,3 +258,36 @@ func TestLibraryHasNoVariantItems(t *testing.T) {
 		}
 	}
 }
+
+func TestInfusionTagParsing(t *testing.T) {
+	ring := Item{ID: "ring", Name: "Ring", Kind: ItemOther}
+	shield := Item{ID: "shield", Name: "Shield", Kind: ItemShield}
+
+	if got, err := cleanItemTags(ring, []string{"infusion:spell_refueling_ring"}); err != nil || !slices.Equal(got, []string{"infusion:spell_refueling_ring"}) {
+		t.Errorf("ring infusion tag = %v, %v", got, err)
+	}
+	if _, err := cleanItemTags(ring, []string{"silvered"}); err == nil {
+		t.Error("a word tag on a ring should still be refused")
+	}
+	if got, err := cleanItemTags(shield, []string{"infusion:enhanced_defense", "+1"}); err != nil || !slices.Equal(got, []string{"+1", "infusion:enhanced_defense"}) {
+		t.Errorf("shield tags = %v, %v", got, err)
+	}
+
+	_, _, inf, problems := parseItemTags([]string{"infusion:resistant_armor:fire"})
+	if len(problems) != 0 || !slices.Equal(inf, []infusionTag{{ID: "resistant_armor", Option: "fire"}}) {
+		t.Errorf("resistant armour tag = %+v, %v", inf, problems)
+	}
+	for _, bad := range []string{"infusion:", "infusion:Bad Id"} {
+		if _, _, _, problems := parseItemTags([]string{bad}); len(problems) == 0 {
+			t.Errorf("%q should be a problem", bad)
+		}
+	}
+
+	tagged := []string{"infusion:spell_refueling_ring"}
+	if got := applyItemTags(ring, tagged); got.Name != "Ring" || len(got.Modifiers) != 0 {
+		t.Errorf("applyItemTags changed the ring: %+v", got)
+	}
+	if msg := itemTagProblem(ring, tagged); msg != "" {
+		t.Errorf("itemTagProblem = %q", msg)
+	}
+}

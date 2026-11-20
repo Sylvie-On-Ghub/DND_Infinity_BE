@@ -5,6 +5,8 @@ package character
 //
 //   - +X on a weapon adds X to hit and damage; on armour or a shield it adds X to AC.
 //   - silvered has rules text, added to a weapon's description. Other words are just labels (mithral).
+//   - infusion:<id> (or infusion:<id>:<option>) marks an artificer infusion. Unlike the others it goes
+//     on any kind of item; infusions.go applies it.
 //   - resolveInvItem applies them, so the rest of the engine only ever sees the resulting item, and
 //     they obey attunement like any other item bonus.
 
@@ -24,15 +26,26 @@ var (
 	bonusTagRe = regexp.MustCompile(`^\+[1-9][0-9]?$`)
 	wordTagRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9_ -]{0,31}$`)
 	plusIDRe   = regexp.MustCompile(`^(.+)_plus_([1-9][0-9]?)$`)
+	infusionRe = regexp.MustCompile(`^infusion:([a-z0-9_]+)(?::([a-z0-9_]+))?$`)
 )
+
+// infusionTag is a parsed infusion:<id>[:<option>] tag.
+type infusionTag struct{ ID, Option string }
+
+func (t infusionTag) String() string {
+	if t.Option == "" {
+		return "infusion:" + t.ID
+	}
+	return "infusion:" + t.ID + ":" + t.Option
+}
 
 func takesItemTags(k ItemKind) bool {
 	return k == ItemWeapon || k == ItemArmour || k == ItemShield
 }
 
-// parseItemTags normalises tags into sorted words and a bonus, and describes any it can't use. Of
-// several +X tags the highest counts.
-func parseItemTags(tags []string) (words []string, bonus int, problems []string) {
+// parseItemTags normalises tags into sorted words, a bonus and infusions (in input order), and
+// describes any it can't use. Of several +X tags the highest counts.
+func parseItemTags(tags []string) (words []string, bonus int, infusions []infusionTag, problems []string) {
 	seen := map[string]bool{}
 	for _, raw := range tags {
 		t := strings.ToLower(strings.TrimSpace(raw))
@@ -44,6 +57,11 @@ func parseItemTags(tags []string) (words []string, bonus int, problems []string)
 				problems = append(problems, "only one +X tag can apply")
 			}
 			bonus = max(bonus, n)
+		case infusionRe.MatchString(t):
+			m := infusionRe.FindStringSubmatch(t)
+			infusions = append(infusions, infusionTag{ID: m[1], Option: m[2]})
+		case strings.HasPrefix(t, "infusion:"):
+			problems = append(problems, fmt.Sprintf("%q is not a valid infusion tag (infusion:<id> or infusion:<id>:<option>)", raw))
 		case wordTagRe.MatchString(t):
 			words = append(words, t)
 		default:
@@ -52,15 +70,20 @@ func parseItemTags(tags []string) (words []string, bonus int, problems []string)
 		seen[t] = true
 	}
 	slices.Sort(words)
-	return words, bonus, problems
+	return words, bonus, infusions, problems
 }
 
-// canonicalTags is the stored form: the bonus, then the words.
-func canonicalTags(words []string, bonus int) []string {
-	if bonus == 0 {
-		return words
+// canonicalTags is the stored form: the bonus, then the words, then the infusions.
+func canonicalTags(words []string, bonus int, infusions []infusionTag) []string {
+	var out []string
+	if bonus != 0 {
+		out = append(out, fmt.Sprintf("+%d", bonus))
 	}
-	return append([]string{fmt.Sprintf("+%d", bonus)}, words...)
+	out = append(out, words...)
+	for _, inf := range infusions {
+		out = append(out, inf.String())
+	}
+	return out
 }
 
 // cleanItemTags validates tags sent for an item, returning them in stored form.
@@ -68,14 +91,14 @@ func cleanItemTags(it Item, tags []string) ([]string, error) {
 	if len(tags) == 0 {
 		return nil, nil
 	}
-	if !takesItemTags(it.Kind) {
-		return nil, badReq("only weapons, armour and shields can have tags")
-	}
-	words, bonus, problems := parseItemTags(tags)
+	words, bonus, infusions, problems := parseItemTags(tags)
 	if len(problems) > 0 {
 		return nil, badReq("tags: %s", strings.Join(problems, "; "))
 	}
-	return canonicalTags(words, bonus), nil
+	if (len(words) > 0 || bonus != 0) && !takesItemTags(it.Kind) {
+		return nil, badReq("only weapons, armour and shields can have tags other than infusions")
+	}
+	return canonicalTags(words, bonus, infusions), nil
 }
 
 // applyItemTags returns the item as this entry's tags make it. The library's copy is left alone.
@@ -83,7 +106,10 @@ func applyItemTags(it Item, tags []string) Item {
 	if len(tags) == 0 || !takesItemTags(it.Kind) {
 		return it
 	}
-	words, bonus, _ := parseItemTags(tags)
+	words, bonus, _, _ := parseItemTags(tags)
+	if len(words) == 0 && bonus == 0 {
+		return it
+	}
 	if it.Name == "" {
 		it.Name = it.ID
 	}
@@ -125,11 +151,12 @@ func itemTagProblem(it Item, tags []string) string {
 	if len(tags) == 0 {
 		return ""
 	}
-	if !takesItemTags(it.Kind) {
-		return fmt.Sprintf("%s has tags, but only weapons, armour and shields use them", it.Name)
-	}
-	if _, _, problems := parseItemTags(tags); len(problems) > 0 {
+	words, bonus, _, problems := parseItemTags(tags)
+	if len(problems) > 0 {
 		return fmt.Sprintf("%s: %s", it.Name, strings.Join(problems, "; "))
+	}
+	if (len(words) > 0 || bonus != 0) && !takesItemTags(it.Kind) {
+		return fmt.Sprintf("%s has tags, but only weapons, armour and shields use them (infusions excepted)", it.Name)
 	}
 	return ""
 }
@@ -150,8 +177,8 @@ func upgradeVariantItems(c *Character) {
 			id, tags = base, append(tags, "silvered")
 		}
 		if id != e.ItemID {
-			words, bonus, _ := parseItemTags(tags)
-			e.ItemID, e.Tags = id, canonicalTags(words, bonus)
+			words, bonus, infusions, _ := parseItemTags(tags)
+			e.ItemID, e.Tags = id, canonicalTags(words, bonus, infusions)
 		}
 	}
 }
