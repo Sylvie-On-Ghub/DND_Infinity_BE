@@ -121,3 +121,33 @@ func TestArtilleristLaterFeatures(t *testing.T) {
 		t.Error("Fortified Position notes at level 15")
 	}
 }
+
+// Fortified Position allows two cannons at once from level 15; before that, a second one warns.
+func TestFortifiedPositionTwoCannons(t *testing.T) {
+	lib := loadArtificerLib(t)
+	two := func(level int) Sheet {
+		c := artilleristAt(level, "eldritch_cannon_flamethrower")
+		c.Pets = append(c.Pets, Pet{ID: "d", CreatureID: "eldritch_cannon_protector", SourceID: "artillerist_legacy_eldritch_cannon", Status: PetActive, CurrentHP: 5 * level})
+		return mustCompute(t, c, lib, Ruleset{})
+	}
+	if p := petOf(t, two(14), "c"); !hasPetWarning(p, WarnPetTooMany) {
+		t.Errorf("two cannons at level 14 should warn: %+v", p.Warnings)
+	}
+	sh := two(15)
+	for _, id := range []string{"c", "d"} {
+		if p := petOf(t, sh, id); hasPetWarning(p, WarnPetTooMany) {
+			t.Errorf("cannon %s at level 15: %+v", id, p.Warnings)
+		}
+	}
+}
+
+// Area attacks show their area, not a 5-foot reach.
+func TestEldritchCannonAreas(t *testing.T) {
+	lib := loadArtificerLib(t)
+	p := petOf(t, mustCompute(t, artilleristAt(9, "eldritch_cannon_flamethrower"), lib, Ruleset{}), "c")
+	for name, want := range map[string]string{"Flamethrower": "15-ft. cone", "Detonate": "20-ft. radius"} {
+		if a, _ := petAttack(p, name); a.Range != want {
+			t.Errorf("%s range %q, want %q", name, a.Range, want)
+		}
+	}
+}

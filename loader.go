@@ -830,6 +830,11 @@ func (v *validator) petGrant(kind, id string, g *PetGrant) {
 			v.err(kind, id, "pets: unknown creature %q", cid)
 		}
 	}
+	for _, l := range g.ActiveLimits {
+		if l.MinLevel < 1 || l.Max < 1 {
+			v.err(kind, id, "pets: active_limits need a min_level and max of at least 1")
+		}
+	}
 }
 
 // formula checks a formula's terms; extra names sources allowed only here (attuned_items is

@@ -26,9 +26,13 @@ func petViews(c Character, sh Sheet, lib Library, skillDefs []SkillDef, acks map
 		}
 	}
 	for i, v := range out {
-		if v.Status == PetActive && active[v.SourceID] > 1 {
+		if limit := activeLimit(lib, sh, v.SourceID); v.Status == PetActive && active[v.SourceID] > limit {
+			allows := "one"
+			if limit != 1 {
+				allows = fmt.Sprint(limit)
+			}
 			out[i].Warnings = append(out[i].Warnings, mkWarning(WarnPetTooMany, v.ID, "", "", v.SourceID,
-				fmt.Sprintf("%d pets from %q are active at once; it allows one", active[v.SourceID], v.SourceID)))
+				fmt.Sprintf("%d pets from %q are active at once; it allows %s", active[v.SourceID], v.SourceID, allows)))
 		}
 		markAcknowledged(out[i].Warnings, acks)
 	}
@@ -287,6 +291,22 @@ func petGrantOf(lib Library, sourceID string) *PetGrant {
 	return nil
 }
 
+// activeLimit is how many pets a source allows active at once: one, or more from its active_limits
+// at the class level of the feature granting them.
+func activeLimit(lib Library, sh Sheet, sourceID string) int {
+	limit := 1
+	f, err := lib.Feature(sourceID)
+	if err != nil || f.Pets == nil {
+		return limit
+	}
+	for _, l := range f.Pets.ActiveLimits {
+		if sh.ClassLevels[f.SourceID] >= l.MinLevel && l.Max > limit {
+			limit = l.Max
+		}
+	}
+	return limit
+}
+
 // petAllowed reports whether a grant lets the character keep this creature: any shared tag, or listed by id.
 func petAllowed(g *PetGrant, cr Creature) bool {
 	if g == nil {
@@ -352,6 +372,8 @@ func fillOwnerPlaceholders(note string, o ownerCtx) string {
 
 func attackRange(a CreatureAttack) string {
 	switch {
+	case a.Area != "":
+		return a.Area
 	case a.Ranged && a.RangeLong > 0:
 		return fmt.Sprintf("%d/%d ft.", a.RangeNormal, a.RangeLong)
 	case a.Ranged:

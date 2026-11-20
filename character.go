@@ -856,6 +856,7 @@ type CreatureAttack struct {
 	LevelSource string     `json:"level_source,omitempty"`
 	MinLevel    int        `json:"min_level,omitempty"`
 	DiceTiers   []DiceTier `json:"dice_tiers,omitempty"`
+	Area        string     `json:"area,omitempty"` // shown instead of a reach or range, e.g. "15-ft. cone"
 	Save        Ability    `json:"save,omitempty"` // set: a saving throw against SaveDC, not an attack roll
 	SaveDC      *Formula   `json:"save_dc,omitempty"`
 }
@@ -864,6 +865,15 @@ type CreatureAttack struct {
 type PetGrant struct {
 	Tags        []string `json:"tags,omitempty"`         // creatures with any of these tags are allowed
 	CreatureIDs []string `json:"creature_ids,omitempty"` // plus these specific creatures
+	// ActiveLimits raises how many pets may be active at once (one by default) from a level of the
+	// granting feature's class, e.g. two eldritch cannons from artificer level 15.
+	ActiveLimits []PetLimit `json:"active_limits,omitempty"`
+}
+
+// PetLimit is how many pets a grant allows active at once from a class level.
+type PetLimit struct {
+	MinLevel int `json:"min_level"`
+	Max      int `json:"max"`
 }
 
 type PetStatus string
