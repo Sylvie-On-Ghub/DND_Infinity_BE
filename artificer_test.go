@@ -222,3 +222,16 @@ func TestArtificerMulticlassCasterLevel(t *testing.T) {
 		t.Errorf("artificer 3 / wizard 3 caster level = %d, want 5", got)
 	}
 }
+
+// Tasha's gives both the two simple weapons and the crossbow; only the armour is a choice.
+func TestArtificerStartingEquipment(t *testing.T) {
+	lib := loadArtificerLib(t)
+	f, err := lib.Feature("artificer_legacy_starting_equipment")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.Description, "(b) a light crossbow") || !strings.Contains(f.Description, "a light crossbow and 20 bolts") ||
+		!strings.Contains(f.Description, "(a) studded leather armour or (b) scale mail") {
+		t.Errorf("starting equipment = %q", f.Description)
+	}
+}
