@@ -229,7 +229,7 @@ func TestPaladinSmitesAreRiders(t *testing.T) {
 func TestPaladinFightingStyles(t *testing.T) {
 	lib := loadPaladinLib(t)
 	opts, err := ChoiceOptions(paladinAt(2), lib, Ruleset{}, "paladin_legacy_fighting_style", "style")
-	if err != nil || len(opts) != 12 {
+	if err != nil || len(opts) != 7 {
 		t.Errorf("fighting styles = %+v (err %v)", opts, err)
 	}
 	pick := func(style string, extra ...Selection) Sheet {
@@ -268,9 +268,28 @@ func TestPaladinFightingStyles(t *testing.T) {
 	if !slices.Equal(names, []string{"guidance", "sacred_flame"}) {
 		t.Errorf("Blessed Warrior cantrips = %v; pending %+v", names, sh.PendingChoices)
 	}
+}
 
+// loadPaladinUALib is loadPaladinLib plus testdata's UA fighting styles, which the content no longer
+// offers but which still exercise thrown attacks, extra attack actions and equipment-gated speeds.
+func loadPaladinUALib(t *testing.T) *ContentLibrary {
+	t.Helper()
+	loadPaladinLib(t) // skips when the content isn't here
+	lib, err := LoadDirs(LoadOptions{Strict: true}, "content/example", "content/classes", "content/core-races", "content/legacy-classes", "testdata/ua-fighting-styles")
+	if err != nil {
+		if lib != nil {
+			dumpIssues(t, lib)
+		}
+		t.Fatalf("the packs failed to load together: %v", err)
+	}
+	return lib
+}
+
+func TestUnarmedFightingStyle(t *testing.T) {
+	sh := mustCompute(t, styled(2, "paladin_legacy_style_unarmed"), loadPaladinUALib(t), Ruleset{})
+	noContentWarnings(t, sh)
 	seen := false
-	for _, a := range pick("paladin_legacy_style_unarmed").Attacks {
+	for _, a := range sh.Attacks {
 		seen = seen || (a.Name == "Unarmed Fighting" && a.DamageDice == "1d6" && a.DamageBonus == 3 && a.Ability == Str)
 	}
 	if !seen {
@@ -497,7 +516,7 @@ func TestDuelingFightingStyle(t *testing.T) {
 }
 
 func TestThrownWeaponFightingStyle(t *testing.T) {
-	lib := loadPaladinLib(t)
+	lib := loadPaladinUALib(t)
 	const style = "paladin_legacy_style_thrown_weapon"
 	sh := mustCompute(t, styled(2, style, equipped("javelin")), lib, Ruleset{})
 
@@ -542,7 +561,7 @@ func TestThrownWeaponFightingStyle(t *testing.T) {
 }
 
 func TestMarinerFightingStyle(t *testing.T) {
-	lib := loadPaladinLib(t)
+	lib := loadPaladinUALib(t)
 	const style = "paladin_legacy_style_mariner"
 	sheet := func(inv ...InventoryItem) Sheet {
 		c := styled(2, style, inv...)
@@ -596,7 +615,7 @@ func TestModifierRequirementsAreValidated(t *testing.T) {
 }
 
 func TestDivineSmiteIsAnActionAndOnlyOnMeleeWeapons(t *testing.T) {
-	lib := loadPaladinLib(t)
+	lib := loadPaladinUALib(t)
 	smite := func(sh Sheet) (Action, bool) {
 		for _, a := range sh.Actions {
 			if a.Name == "Divine Smite" {

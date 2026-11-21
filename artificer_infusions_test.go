@@ -36,8 +36,8 @@ func TestArtificerInfusionRoster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(opts) != 17 {
-		t.Errorf("%d infusions offered, want 17: %+v", len(opts), opts)
+	if len(opts) != 16 {
+		t.Errorf("%d infusions offered, want 16: %+v", len(opts), opts)
 	}
 	if o := optionFor(t, opts, "artificer_legacy_infusion_enhanced_defense"); !o.Eligible {
 		t.Errorf("enhanced defense at level 2: %+v", o)
@@ -116,7 +116,7 @@ func TestArtificerInfusedKit(t *testing.T) {
 func TestArtificerInfusionLimitBoundary(t *testing.T) {
 	lib := loadArtificerLib(t)
 	three := func(level int) Character {
-		c := artificerAt(level, "", knowing("enhanced_defense", "enhanced_weapon", "returning_weapon", "armor_of_tools")...)
+		c := artificerAt(level, "", knowing("enhanced_defense", "enhanced_weapon", "returning_weapon", "mind_sharpener")...)
 		c.Inventory = []InventoryItem{
 			worn("shield", "infusion:enhanced_defense"),
 			worn("longsword", "infusion:enhanced_weapon"),
@@ -134,7 +134,7 @@ func TestArtificerInfusionLimitBoundary(t *testing.T) {
 
 func TestArtificerReplicate(t *testing.T) {
 	lib := loadArtificerLib(t)
-	sel := append(knowing("replicate_magic_item", "enhanced_defense", "enhanced_weapon", "armor_of_tools"),
+	sel := append(knowing("replicate_magic_item", "enhanced_defense", "enhanced_weapon", "mind_sharpener"),
 		Selection{FeatureID: "artificer_legacy_infusion_replicate_magic_item@" + infusionPick + ":infusions", ChoiceID: "item", Picked: []string{"cloak_of_protection"}})
 	c := artificerAt(10, "", sel...)
 	cloak := worn("cloak_of_protection", "infusion:replicate_magic_item")

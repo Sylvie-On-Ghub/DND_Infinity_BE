@@ -14,7 +14,7 @@ const replicatePick = "artificer_legacy_infusion_replicate_magic_item@" + infusi
 // replicableEligible counts the items a level N artificer who knows Replicate Magic Item may choose.
 func replicableEligible(t *testing.T, lib *ContentLibrary, level int) int {
 	t.Helper()
-	c := artificerAt(level, "", knowing("replicate_magic_item", "enhanced_defense", "enhanced_weapon", "armor_of_tools")...)
+	c := artificerAt(level, "", knowing("replicate_magic_item", "enhanced_defense", "enhanced_weapon", "mind_sharpener")...)
 	opts, err := ChoiceOptions(c, lib, Ruleset{}, replicatePick, "item")
 	if err != nil {
 		t.Fatal(err)

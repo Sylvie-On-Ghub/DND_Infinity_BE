@@ -1,0 +1,73 @@
+[
+  {
+    "id": "paladin_legacy_style_mariner",
+    "name": "Mariner (UA)",
+    "origin": "class",
+    "source_id": "paladin_legacy",
+    "description": "Without heavy armour or a shield, you have swimming and climbing speeds equal to your speed and +1 AC.",
+    "tags": [
+      "paladin_legacy_fighting_style"
+    ],
+    "modifiers": [
+      {
+        "target": "ac",
+        "kind": "add",
+        "value": 1,
+        "requires": "no_heavy_armour_or_shield"
+      },
+      {
+        "target": "speed.swim",
+        "kind": "min",
+        "value_speed": "walk",
+        "requires": "no_heavy_armour_or_shield"
+      },
+      {
+        "target": "speed.climb",
+        "kind": "min",
+        "value_speed": "walk",
+        "requires": "no_heavy_armour_or_shield"
+      }
+    ]
+  },
+  {
+    "id": "paladin_legacy_style_thrown_weapon",
+    "name": "Thrown Weapon Fighting (UA)",
+    "origin": "class",
+    "source_id": "paladin_legacy",
+    "description": "You can draw a thrown weapon as part of the attack, and gain +1 damage on ranged attacks with thrown weapons.",
+    "tags": [
+      "paladin_legacy_fighting_style"
+    ],
+    "modifiers": [
+      {
+        "target": "damage.ranged",
+        "kind": "add",
+        "value": 1,
+        "requires": "thrown_weapon"
+      }
+    ]
+  },
+  {
+    "id": "paladin_legacy_style_unarmed",
+    "name": "Unarmed Fighting (UA)",
+    "origin": "class",
+    "source_id": "paladin_legacy",
+    "description": "Your unarmed strikes deal 1d6 + Strength modifier bludgeoning damage, or 1d8 if you have two free hands. Starting a grapple deals 1d4 bludgeoning damage, and you can deal that damage again whenever you hit the grappled creature with a melee attack.",
+    "tags": [
+      "paladin_legacy_fighting_style"
+    ],
+    "actions": [
+      {
+        "name": "Unarmed Fighting",
+        "type": "action",
+        "is_attack": true,
+        "attack": {
+          "ability": "str",
+          "damage_dice": "1d6",
+          "damage_type": "bludgeoning",
+          "range_normal": 5
+        }
+      }
+    ]
+  }
+]
